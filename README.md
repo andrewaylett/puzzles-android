@@ -46,6 +46,51 @@ checks and tests.
 | `./gradlew :app:testDebugUnitTest` | JVM unit tests for the app (JUnit 5, MockK, `kotlinx-coroutines-test`) in `app/src/test` |
 | `./gradlew :engine:connectedDebugAndroidTest` | Tests that need the real engine under ART, in `engine/src/androidTest`; needs a device or emulator |
 
+## Releases
+
+`.github/workflows/release.yml` runs on every push to `main`. If anything that goes into the app has
+changed since the last release, it builds a signed APK and publishes it as a
+[GitHub release](https://github.com/aylett/puzzles-android/releases).
+
+Releases are numbered by UTC date, `YYYY.MMDD.N`, where `N` counts that day's releases from 1. The
+month has no leading zero, so 5 January 2027 is `2027.105.1`, which keeps it valid Semantic
+Versioning. The same digits, with the zeros, make the `versionCode` (`YYYYMMDDNN`). Anything built by
+hand has the version `development` and `versionCode` 1.
+
+### Setting up the signing key
+
+The key lives in a GitHub environment called `release`, which only `main` may deploy to and only the
+job that signs the APK uses, so the rest of the build cannot read it. Until the environment has both
+of these secrets, the workflow warns and releases nothing:
+
+| Secret | Value |
+| --- | --- |
+| `RELEASE_KEYSTORE_BASE64` | A PKCS#12 keystore holding one key, base64-encoded |
+| `RELEASE_KEYSTORE_PASSWORD` | Its password |
+
+To create the environment, before the workflow first runs (GitHub otherwise creates it itself, open
+to every branch):
+
+```sh
+gh api -X PUT 'repos/{owner}/{repo}/environments/release' \
+  -F 'deployment_branch_policy[protected_branches]=false' \
+  -F 'deployment_branch_policy[custom_branch_policies]=true'
+gh api -X POST 'repos/{owner}/{repo}/environments/release/deployment-branch-policies' -f name=main
+```
+
+Then the key:
+
+```sh
+keytool -genkeypair -keystore puzzles-release.p12 -storetype PKCS12 -alias puzzles \
+  -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Puzzles"
+base64 < puzzles-release.p12 | gh secret set --env release RELEASE_KEYSTORE_BASE64
+gh secret set --env release RELEASE_KEYSTORE_PASSWORD
+```
+
+Back up the keystore and its password. Android only accepts an update signed with the same key as
+the installed app, so losing it means every user must uninstall, and lose their games, to update.
+For the same reason, a release cannot be installed over a debug build.
+
 ## Conventions
 
 - Kotlin throughout, `ktlint_official` style, 2-space indent, 100-column lines, no wildcard imports.
