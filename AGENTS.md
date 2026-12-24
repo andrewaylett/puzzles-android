@@ -484,7 +484,9 @@ only clearing storage ended. So:
   There is no network reporting; the app has no network access.
 - A restore marker is written before restoring and cleared once the restored game has been laid out
   or saved. If it is still there at launch, the last attempt died in a way no handler could catch
-  (out of memory, process killed), and the save is quarantined without being tried.
+  (out of memory, process killed), and the save is quarantined without being tried. The engine being
+  recycled mid-restore is *not* such a death: whoever drops the session must clear the marker, or a
+  good save is quarantined on the next resume (`GameViewModel.dropRecycledSession`).
 - Failures that are not an `EngineFailure` (a bug in our Kotlin) are deliberately not swallowed.
 
 ## Engine lifecycle

@@ -25,9 +25,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -198,7 +200,7 @@ class GameViewModel(
       engines.engineInvalidated.collect {
         // Reopening happens lazily in onResume, the next time this screen actually needs the
         // engine, not eagerly here while still backgrounded.
-        dropSession()
+        dropRecycledSession()
       }
     }
   }
@@ -217,14 +219,40 @@ class GameViewModel(
   }
 
   /**
+   * [dropSession] for an engine that was recycled rather than broken. We are still alive to notice,
+   * so a restore it interrupted did not kill the process: leaving its marker behind would have the
+   * next open blame, and set aside, a perfectly good save.
+   */
+  private suspend fun dropRecycledSession() {
+    dropSession()
+    confirmRestore()
+  }
+
+  /**
    * Opens a fresh [PuzzleSession] against the current engine and restores whatever was last
    * persisted for [gameName]. Callable more than once: [PuzzlesApplication.onTrimMemory] can
    * recycle the shared engine while this screen is backgrounded, and [onResume] calls this again
    * to replace a session whose engine thread no longer exists.
+   *
+   * The engine can equally be recycled *during* the open, if the player leaves while it is still
+   * under way. Calls into it are then cancelled, or the open completes on a session that has
+   * already been dropped; either way nothing usable is left, and the next [onResume] starts again.
    */
   private suspend fun openSession(restore: Boolean = true) =
     openMutex.withLock {
-      if (session == null) doOpenSession(restore, retriesLeft = 1)
+      if (session?.engineClosed == true) dropRecycledSession()
+      if (session != null) return@withLock
+
+      var opened = false
+      try {
+        doOpenSession(restore, retriesLeft = 1)
+        opened = true
+      } finally {
+        val recycled = session?.engineClosed != false
+        if (recycled) dropSession()
+        // Cancelled along with the ViewModel, perhaps, but the marker still has to go.
+        if (recycled || !opened) withContext(NonCancellable) { confirmRestore() }
+      }
     }
 
   /**
@@ -299,6 +327,11 @@ class GameViewModel(
           "No saved game to restore for $name (restore=$restore, abandoned=$abandoned)",
         )
       }
+    } catch (e: CancellationException) {
+      // The engine was recycled, or this ViewModel cleared, part way through. Neither is the save's
+      // fault; see [dropRecycledSession].
+      if (restoreAttempted) withContext(NonCancellable) { recoveryStore.clearRestoring(name) }
+      throw e
     } catch (e: EngineFailure) {
       // Whatever the engine was doing, it can no longer be trusted, and neither can the session
       // half set up on it. Only the save is blamed if restoring it is what broke.
@@ -421,7 +454,10 @@ class GameViewModel(
       fallback
     }
 
-  /** The restored game has survived being drawn, so the save is no longer under suspicion. */
+  /**
+   * The restored game has survived being drawn, or was given up without anything going wrong, so
+   * the save is no longer under suspicion.
+   */
   private suspend fun confirmRestore() {
     val name = unconfirmedRestore ?: return
     unconfirmedRestore = null
@@ -654,10 +690,11 @@ class GameViewModel(
       // The engine may have been recycled while backgrounded (see the engineInvalidated
       // collector in init); reopen against the current one before resuming ticking.
       // The engineInvalidated notification is delivered asynchronously and can lose the race with
-      // a quick return to the app, so don't rely on it having cleared the session: ask the session
-      // itself whether its engine survived.
-      if (session?.engineClosed == true) dropSession()
-      if (session == null) openSession()
+      // a quick return to the app, so don't rely on it having cleared the session: openSession asks
+      // the session itself whether its engine survived.
+      // Asked even if there is a session, as it is published before its open has finished: this
+      // then waits for that, and replaces the session if the engine went away meanwhile.
+      openSession()
       session?.setPaused(false)
     }
   }
