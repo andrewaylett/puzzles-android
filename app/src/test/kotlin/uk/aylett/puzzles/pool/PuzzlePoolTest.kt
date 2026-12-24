@@ -134,6 +134,7 @@ class PuzzlePoolTest {
   @Test
   fun `the summary says what each pool is for, and does not count its key as a game`() {
     pool.put(key, byteArrayOf(1, 2, 3))
+    Thread.sleep(2)
     pool.put(key, byteArrayOf(4))
     pool.put(PoolKey.of("Train Tracks", size("6")), byteArrayOf(5))
 
