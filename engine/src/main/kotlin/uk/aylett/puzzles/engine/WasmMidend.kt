@@ -15,7 +15,7 @@
  */
 package uk.aylett.puzzles.engine
 
-import com.dylibso.chicory.runtime.Memory
+import run.endive.runtime.Memory
 import uk.aylett.puzzles.engine.wasm.Puzzles_ModuleExports
 
 /**

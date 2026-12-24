@@ -16,7 +16,7 @@
 package uk.aylett.puzzles.engine
 
 import android.util.Log
-import com.dylibso.chicory.runtime.Memory
+import run.endive.runtime.Memory
 import uk.aylett.puzzles.engine.wasm.Puzzles_Env
 import uk.aylett.puzzles.engine.wasm.Puzzles_ModuleImports
 import uk.aylett.puzzles.engine.wasm.Puzzles_WasiSnapshotPreview1
@@ -71,7 +71,7 @@ class EngineHooks {
  * pulls in `emscripten_notify_memory_growth` and five WASI shims. Use [toImportValues] to wire
  * it up.
  *
- * The generated interfaces carry no [com.dylibso.chicory.runtime.Instance], yet several imports
+ * The generated interfaces carry no [run.endive.runtime.Instance], yet several imports
  * must read or write linear memory, and the instance cannot exist until its imports do. So
  * [memory] is bound once, straight after instantiation and before anything is run: the module's
  * `_initialize` calls the WASI shims, so it must not be run before then.

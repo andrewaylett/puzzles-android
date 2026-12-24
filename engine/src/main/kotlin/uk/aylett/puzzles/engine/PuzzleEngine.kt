@@ -16,14 +16,14 @@
 package uk.aylett.puzzles.engine
 
 import android.content.Context
-import com.dylibso.chicory.runtime.Instance
+import run.endive.runtime.Instance
 import uk.aylett.puzzles.engine.wasm.PuzzlesModule
 import uk.aylett.puzzles.engine.wasm.Puzzles_ModuleExports
 
 /**
  * Owns the one WASM instance for the process and the 40-entry game list it carries.
  *
- * There is exactly one [com.dylibso.chicory.runtime.Instance] because one combined module covers
+ * There is exactly one [run.endive.runtime.Instance] because one combined module covers
  * every puzzle (`wasmmid_game_count`/`wasmmid_game_at`); [openGame] hands out lightweight
  * [PuzzleSession]s that share it rather than each creating their own module.
  */

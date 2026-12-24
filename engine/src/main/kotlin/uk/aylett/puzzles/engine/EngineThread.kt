@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 
 /**
- * The single dedicated thread the WASM [com.dylibso.chicory.runtime.Instance] lives on.
+ * The single dedicated thread the WASM [run.endive.runtime.Instance] lives on.
  *
  * The instance is not reentrant and some calls (`midend_new_game` on a hard puzzle) block for
  * seconds, so every touch of it — input events, redraws, the timer tick, new-game generation —

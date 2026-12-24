@@ -18,7 +18,7 @@ events to it, and paint what it asks us to paint.
 
 The puzzles' compiled form is `engine/wasm/puzzles-midend.wasm`, a build
 artefact checked into this repository. At build time the `:engine` module
-translates it into JVM bytecode with [Chicory](https://chicory.dev/).
+translates it into JVM bytecode with [Endive](https://endive.run/).
 
 [AGENTS.md](AGENTS.md) explains why it is built this way, and the details
 that matter to anyone changing the code: the threading model, how drawing
