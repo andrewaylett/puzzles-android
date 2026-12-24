@@ -23,6 +23,7 @@ import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,9 +81,12 @@ class GameViewModelTest {
   // Consumed by the next session's deserialise, to make a restore fail the way a trap does.
   private var deserialiseFailure: Throwable? = null
 
-  // What every mock session reports for engineClosed; flipped to simulate the engine being
+  // How many of the sessions opened so far report engineClosed; raised to simulate the engine being
   // recycled without the invalidation notification having arrived yet.
-  private var engineClosedFlag = false
+  private var closedSessions = 0
+
+  // Runs inside every session's keyHints, the last engine call an open makes.
+  private var onKeyHints: suspend () -> Unit = {}
 
   private val engines =
     object : EngineProvider {
@@ -140,15 +144,25 @@ class GameViewModelTest {
     every { engine.games } returns listOf(GameInfo(0, "Test", false, false, false))
     coEvery { engine.openGame(any()) } coAnswers
       {
+        val position = openedSessions.size
         mockk<PuzzleSession>(relaxUnitFun = true) {
           every { game } returns GameInfo(0, "Test", false, false, false)
           every { frames } returns MutableStateFlow(PuzzleFrame())
           every { animating } returns MutableStateFlow(false)
           every { revision } returns MutableStateFlow(0L)
-          every { engineClosed } answers { engineClosedFlag }
-          coEvery { keyHints() } returns emptyList()
+          every { engineClosed } answers { position < closedSessions }
+          coEvery { keyHints() } coAnswers
+            {
+              onKeyHints()
+              emptyList()
+            }
           coEvery { config(any()) } returns ConfigForm("Preferences", emptyList())
-          coEvery { saveState() } returns PuzzleSession.SavedState(byteArrayOf(), byteArrayOf())
+          coEvery { saveState() } coAnswers
+            {
+              // As the real one does, which is why the save on pause cannot vouch for a restore.
+              if (position < closedSessions) throw CancellationException("The task was rejected")
+              PuzzleSession.SavedState(byteArrayOf(), byteArrayOf())
+            }
           coEvery { deserialise(any()) } coAnswers
             {
               deserialiseFailure?.let {
@@ -216,7 +230,7 @@ class GameViewModelTest {
       val vm = viewModel()
       advanceUntilIdle()
 
-      engineClosedFlag = true // only the first session is consulted, before it is replaced
+      closedSessions = 1
       vm.onResume()
       advanceUntilIdle()
 
@@ -278,6 +292,102 @@ class GameViewModelTest {
       vm.onPause()
       advanceUntilIdle()
       coVerify { recovery.clearRestoring("Test") }
+    }
+
+  /** Makes [recovery] remember its markers, as the real one does, and gives "Test" a save. */
+  private fun rememberMarkers(): Set<String> {
+    val markers = mutableSetOf<String>()
+    coEvery { recovery.markRestoring(any()) } answers { markers += firstArg<String>() }
+    coEvery { recovery.clearRestoring(any()) } answers { markers -= firstArg<String>() }
+    coEvery { recovery.wasRestoring(any()) } answers { firstArg<String>() in markers }
+    coEvery { saves.load("Test") } returns byteArrayOf(1)
+    return markers
+  }
+
+  @Test
+  fun `leaving while a restored game is still opening does not condemn its save`() =
+    runTest(dispatcher) {
+      val markers = rememberMarkers()
+      engineReady.complete(engine)
+      // The app is hidden just after the restore: the engine closes, and cancels what follows.
+      onKeyHints = {
+        closedSessions = 1
+        throw CancellationException("The task was rejected")
+      }
+      val vm = viewModel()
+      advanceUntilIdle()
+      vm.onPause()
+      invalidated.emit(Unit)
+      advanceUntilIdle()
+      assertEquals(emptySet<String>(), markers)
+
+      onKeyHints = {}
+      vm.onResume()
+      advanceUntilIdle()
+
+      coVerify(exactly = 0) { saves.take(any()) }
+      assertEquals(2, openedSessions.size)
+      coVerify(exactly = 1) { openedSessions.last().deserialise(byteArrayOf(1)) }
+      assertFalse(vm.state.value.loading)
+    }
+
+  @Test
+  fun `an engine recycled before a restored game was drawn does not condemn its save`() =
+    runTest(dispatcher) {
+      val markers = rememberMarkers()
+      engineReady.complete(engine)
+      val vm = viewModel()
+      advanceUntilIdle()
+      assertEquals(setOf("Test"), markers)
+
+      invalidated.emit(Unit)
+      advanceUntilIdle()
+      assertEquals(emptySet<String>(), markers)
+
+      vm.onResume()
+      advanceUntilIdle()
+      coVerify(exactly = 0) { saves.take(any()) }
+      coVerify(exactly = 1) { openedSessions.last().deserialise(byteArrayOf(1)) }
+    }
+
+  @Test
+  fun `a restore cancelled by the engine closing does not condemn its save`() =
+    runTest(dispatcher) {
+      val markers = rememberMarkers()
+      engineReady.complete(engine)
+      deserialiseFailure = CancellationException("The task was rejected")
+
+      viewModel()
+      advanceUntilIdle()
+
+      coVerify { recovery.markRestoring("Test") }
+      assertEquals(emptySet<String>(), markers)
+    }
+
+  @Test
+  fun `returning while an open is losing its engine opens the game again`() =
+    runTest(dispatcher) {
+      rememberMarkers()
+      engineReady.complete(engine)
+      val reachedHints = CompletableDeferred<Unit>()
+      onKeyHints = {
+        if (openedSessions.size == 1) {
+          reachedHints.await()
+          closedSessions = 1
+          throw CancellationException("The task was rejected")
+        }
+      }
+      val vm = viewModel()
+      advanceUntilIdle()
+      vm.onResume() // the session is published by now, and its engine still looks healthy
+      advanceUntilIdle()
+      reachedHints.complete(Unit)
+      advanceUntilIdle()
+
+      assertEquals(2, openedSessions.size)
+      coVerify(exactly = 0) { saves.take(any()) }
+      verify { openedSessions.last().setPaused(false) }
+      assertFalse(vm.state.value.loading)
     }
 
   @Test
@@ -465,6 +575,7 @@ class GameViewModelTest {
           every { this@mockk.frames } returns frames
           every { animating } returns MutableStateFlow(false)
           every { revision } returns MutableStateFlow(0L)
+          every { engineClosed } returns false
           coEvery { keyHints() } returnsMany
             listOf(
               listOf(KeyHint("1", '1'.code)),
@@ -496,6 +607,7 @@ class GameViewModelTest {
       every { frames } returns MutableStateFlow(PuzzleFrame())
       every { animating } returns MutableStateFlow(false)
       every { this@mockk.revision } returns revision
+      every { engineClosed } returns false
       coEvery { keyHints() } returns emptyList()
       coEvery { config(any()) } returns ConfigForm("Preferences", emptyList())
       coEvery { saveState() } returns PuzzleSession.SavedState(byteArrayOf(), byteArrayOf())
@@ -508,6 +620,7 @@ class GameViewModelTest {
         every { frames } returns MutableStateFlow(PuzzleFrame(status = status))
         every { animating } returns MutableStateFlow(false)
         every { revision } returns MutableStateFlow(0L)
+        every { engineClosed } returns false
         coEvery { keyHints() } returns emptyList()
         coEvery { config(any()) } returns ConfigForm("Preferences", emptyList())
         coEvery { deserialise(any()) } returns null
