@@ -57,6 +57,15 @@ month has no leading zero, so 5 January 2027 is `2027.105.1`, which keeps it val
 Versioning. The same digits, with the zeros, make the `versionCode` (`YYYYMMDDNN`). Anything built by
 hand has the version `development` and `versionCode` 1.
 
+Each release carries a [Packslip](https://packslip.dev/) manifest, `packslip.sigstore.json`, signed by
+the workflow itself, so there is no key to look after. It lets an installer such as
+[Packslip Store](https://github.com/andrewaylett/packslip-store) find the APK, given only
+`github.com/andrewaylett/puzzles-android`, and check that it came from here. To check one by hand:
+
+```sh
+packslip verify packslip.sigstore.json --artifact puzzles.apk
+```
+
 ### Setting up the signing key
 
 Until both of these repository secrets exist, the workflow warns and releases nothing:
