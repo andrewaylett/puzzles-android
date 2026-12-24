@@ -17,8 +17,6 @@
 
 package uk.aylett.puzzles.build
 
-import com.dylibso.chicory.build.time.compiler.Config
-import com.dylibso.chicory.build.time.compiler.Generator
 import org.gradle.api.DefaultTask
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -35,18 +33,20 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.bundling.Jar
+import run.endive.build.time.compiler.Config
+import run.endive.build.time.compiler.Generator
 import javax.inject.Inject
 
 /**
  * Translates a WASM module into JVM bytecode at build time.
  *
- * Chicory can do this at runtime, but Android cannot load JVM bytecode it did not dex, so the
+ * Endive can do this at runtime, but Android cannot load JVM bytecode it did not dex, so the
  * translation has to happen here where the result can go through D8 with everything else.
  * Interpreting instead is not a real option: a hard Solo generates in ~2s compiled and ~17s
  * interpreted, and that is on a desktop.
  */
 @CacheableTask
-abstract class ChicoryCompileTask : DefaultTask() {
+abstract class EndiveCompileTask : DefaultTask() {
   @get:InputFile
   @get:PathSensitive(PathSensitivity.NONE)
   abstract val wasmFile: RegularFileProperty
@@ -111,7 +111,7 @@ abstract class ChicoryCompileTask : DefaultTask() {
             }
           }.toList()
       throw reporter.throwing(
-        RuntimeException("Chicory left ${interpreted.size} function(s) to the interpreter"),
+        RuntimeException("Endive left ${interpreted.size} function(s) to the interpreter"),
         problems,
       )
     }
@@ -122,43 +122,43 @@ abstract class ChicoryCompileTask : DefaultTask() {
       org.gradle.api.problems.ProblemId.create(
         "interpreted",
         "Function left to be interpreted",
-        ProblemGroup.create("chicory", "Chicory Problems"),
+        ProblemGroup.create("endive", "Endive Problems"),
       )
   }
 }
 
 /**
- * Wires [ChicoryCompileTask] into a module: the generated `.class` files are packaged as a jar and
+ * Wires [EndiveCompileTask] into a module: the generated `.class` files are packaged as a jar and
  * added as a dependency, because they are already-compiled bytecode rather than source.
  */
-abstract class ChicoryCompilePlugin : Plugin<Project> {
+abstract class EndiveCompilePlugin : Plugin<Project> {
   override fun apply(project: Project): Unit =
     with(project) {
-      val extension = extensions.create("chicory", ChicoryExtension::class.java)
+      val extension = extensions.create("endive", EndiveExtension::class.java)
 
       val compile =
-        tasks.register("chicoryCompile", ChicoryCompileTask::class.java) {
+        tasks.register("endiveCompile", EndiveCompileTask::class.java) {
           wasmFile.set(extension.wasmFile)
           moduleName.set(extension.moduleName)
           moduleInterface.set(extension.moduleInterface)
-          classesDirectory.set(layout.buildDirectory.dir("chicory/classes"))
-          sourcesDirectory.set(layout.buildDirectory.dir("chicory/sources"))
-          resourcesDirectory.set(layout.buildDirectory.dir("chicory/resources"))
+          classesDirectory.set(layout.buildDirectory.dir("endive/classes"))
+          sourcesDirectory.set(layout.buildDirectory.dir("endive/sources"))
+          resourcesDirectory.set(layout.buildDirectory.dir("endive/resources"))
         }
 
       val jar =
-        tasks.register("chicoryJar", Jar::class.java) {
+        tasks.register("endiveJar", Jar::class.java) {
           from(compile.flatMap { it.classesDirectory })
           from(compile.flatMap { it.resourcesDirectory })
-          archiveBaseName.set("chicory-compiled")
-          destinationDirectory.set(layout.buildDirectory.dir("chicory-jar"))
+          archiveBaseName.set("endive-compiled")
+          destinationDirectory.set(layout.buildDirectory.dir("endive-jar"))
         }
 
       dependencies.add("implementation", files(jar))
     }
 }
 
-abstract class ChicoryExtension {
+abstract class EndiveExtension {
   abstract val wasmFile: RegularFileProperty
   abstract val moduleName: Property<String>
   abstract val moduleInterface: Property<String>

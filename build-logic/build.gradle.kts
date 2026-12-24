@@ -7,16 +7,16 @@ kotlin {
 }
 
 dependencies {
-  implementation(libs.chicory.build.time.compiler)
-  implementation(libs.chicory.wasm)
+  implementation(libs.endive.build.time.compiler)
+  implementation(libs.endive.wasm)
   implementation(libs.javaparser.core)
 }
 
 gradlePlugin {
   plugins {
-    create("chicoryCompile") {
-      id = "uk.aylett.puzzles.chicory"
-      implementationClass = "uk.aylett.puzzles.build.ChicoryCompilePlugin"
+    create("endiveCompile") {
+      id = "uk.aylett.puzzles.endive"
+      implementationClass = "uk.aylett.puzzles.build.EndiveCompilePlugin"
     }
   }
 }

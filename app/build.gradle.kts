@@ -36,6 +36,12 @@ android {
     unitTests.isReturnDefaultValues = true
   }
 
+  // Both Endive jars we ship have one at the root, and duplicates fail the merge. They list no
+  // third parties, only Endive's own modules, so no attribution is lost.
+  packaging {
+    resources.excludes += "/THIRD-PARTY.txt"
+  }
+
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17

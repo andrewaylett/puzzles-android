@@ -1,6 +1,6 @@
 plugins {
   alias(libs.plugins.android.library)
-  id("uk.aylett.puzzles.chicory")
+  id("uk.aylett.puzzles.endive")
 }
 
 android {
@@ -18,32 +18,37 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
+  // As in :app, for the instrumented test APK.
+  packaging {
+    resources.excludes += "/THIRD-PARTY.txt"
+  }
+
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
   }
 }
 
-// The loader class Chicory generates alongside the compiled bytecode is plain source, so it
+// The loader class Endive generates alongside the compiled bytecode is plain source, so it
 // compiles here rather than arriving in the jar with the rest.
 androidComponents {
   onVariants { variant ->
     variant.sources.java?.addGeneratedSourceDirectory(
-      tasks.named("chicoryCompile", uk.aylett.puzzles.build.ChicoryCompileTask::class.java),
-      uk.aylett.puzzles.build.ChicoryCompileTask::sourcesDirectory,
+      tasks.named("endiveCompile", uk.aylett.puzzles.build.EndiveCompileTask::class.java),
+      uk.aylett.puzzles.build.EndiveCompileTask::sourcesDirectory,
     )
   }
 }
 
-chicory {
+endive {
   wasmFile.set(layout.projectDirectory.file("wasm/puzzles-midend.wasm"))
   moduleName.set("uk.aylett.puzzles.engine.wasm.PuzzlesModule")
   moduleInterface.set("uk.aylett.puzzles.engine.wasm.Puzzles")
 }
 
 dependencies {
-  api(libs.chicory.runtime)
-  api(libs.chicory.wasm)
+  api(libs.endive.runtime)
+  api(libs.endive.wasm)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.androidx.core.ktx)
 

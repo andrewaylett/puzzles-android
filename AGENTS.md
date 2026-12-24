@@ -26,17 +26,17 @@ Consequences worth internalising:
 ## Build pipeline
 
 `engine/wasm/puzzles-midend.wasm` is a checked-in build artefact from the CMake `PUZZLES_WASM_MIDEND`
-configuration. At build time `build-logic`'s `uk.aylett.puzzles.chicory` plugin translates it into
-JVM bytecode via Chicory's build-time compiler, producing three things:
+configuration. At build time `build-logic`'s `uk.aylett.puzzles.endive` plugin translates it into
+JVM bytecode via Endive's build-time compiler, producing three things:
 
 | Output | Fate |
 | --- | --- |
-| `build/chicory/classes` | Already bytecode — jarred and put on the compile classpath, then dexed |
-| `build/chicory/sources` | A generated loader class; compiled as ordinary Java source |
-| `build/chicory/resources` | `PuzzlesModule.meta`, a stripped module carrying types, memory layout and data segments |
+| `build/endive/classes` | Already bytecode — jarred and put on the compile classpath, then dexed |
+| `build/endive/sources` | A generated loader class; compiled as ordinary Java source |
+| `build/endive/resources` | `PuzzlesModule.meta`, a stripped module carrying types, memory layout and data segments |
 
 **Build-time compilation is not an optimisation, it is the only option.** Android cannot load JVM
-bytecode it did not dex, so Chicory's runtime compiler is unusable here; and interpreting is far too
+bytecode it did not dex, so Endive's runtime compiler is unusable here; and interpreting is far too
 slow. Measured figures for generating a Solo "3x3 Unreasonable", the worst case in the collection:
 
 | Configuration | Time |
@@ -180,7 +180,7 @@ cannot exist before them, so `WasmImports.memory` is bound straight after instan
 `WasmMidend` is deliberately a thin wrapper that does no policy, so the rules for crossing the
 boundary (the 32-bit C ABI, module-owned allocations, out-parameter scratch buffers, which strings
 to free) are documented there, beside the code that applies them. The generated
-`Puzzles_ModuleExports` does Chicory's `long[]` encoding, so nothing here needs to. The one thing
+`Puzzles_ModuleExports` does Endive's `long[]` encoding, so nothing here needs to. The one thing
 worth knowing before reading it is that ownership is *signalled by constness* in the upstream C; see
 the first trap below for what happens when that is ignored.
 
@@ -461,7 +461,7 @@ game's screen pauses its ViewModel when it leaves composition so that hidden ses
 ## Engine failures
 
 **A trap is an exception, not an error return, and it condemns the whole engine.** A failed
-`assert` in the C ends as a `TrapException` thrown out of Chicory; left alone it kills the process
+`assert` in the C ends as a `TrapException` thrown out of Endive; left alone it kills the process
 from whichever coroutine was calling. Worse, if the failure was in restoring a save, the app
 reopens the last-played game on launch and restores it again — an unrecoverable crash loop that
 only clearing storage ended. So:

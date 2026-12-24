@@ -27,7 +27,7 @@ import kotlin.system.measureNanoTime
 
 /**
  * Times new-game generation for the slowest presets, to compare build configurations (WASM
- * optimisation level, ART compiler filter, Chicory version) on a real device.
+ * optimisation level, ART compiler filter, Endive version) on a real device.
  *
  * Generation is where the time goes: a redraw is milliseconds. Each run is a fresh random game, so
  * individual timings vary; compare the median and minimum across configurations, not a single run.
