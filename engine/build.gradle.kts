@@ -5,7 +5,9 @@ plugins {
 
 android {
   namespace = "uk.aylett.puzzles.engine"
-  compileSdk = 37
+  compileSdk {
+    version = release(37) { minorApiLevel = 1 }
+  }
 
   testOptions {
     // `android.util.Log` is only called when the module writes to stdout or stderr.

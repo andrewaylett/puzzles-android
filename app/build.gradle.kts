@@ -24,7 +24,9 @@ fun versionCodeOf(version: String): Int {
 
 android {
   namespace = "uk.aylett.puzzles"
-  compileSdk = 37
+  compileSdk {
+    version = release(37) { minorApiLevel = 1 }
+  }
 
   defaultConfig {
     applicationId = "uk.aylett.puzzles"
