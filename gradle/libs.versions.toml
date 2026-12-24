@@ -17,6 +17,10 @@ androidxTestJunit = "1.3.0"
 espresso = "3.7.0"
 mockk = "1.14.13"
 aboutlibraries = "15.3.0"
+# The compiled puzzle collection: a release of aylett/puzzles-wasm, and the SHA-256 of its
+# puzzles-midend.wasm. Renovate updates the two together (see renovate.json).
+puzzlesWasm = "2026.1224.1"
+puzzlesWasmSha256 = "a348f573b805076cfbeb919f5293961e8ee2228c829bb7e678fb3af917db937c"
 
 [libraries]
 endive-runtime = { module = "run.endive:runtime", version.ref = "endive" }

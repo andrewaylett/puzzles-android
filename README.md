@@ -16,8 +16,8 @@ that lives in the upstream C code, compiled to WebAssembly and executed
 on-device. This app's job is to give that engine a window, forward input
 events to it, and paint what it asks us to paint.
 
-The puzzles' compiled form is `engine/wasm/puzzles-midend.wasm`, a build
-artefact checked into this repository. At build time the `:engine` module
+The puzzles' compiled form is `puzzles-midend.wasm`, a release of
+[puzzles-wasm](https://github.com/aylett/puzzles-wasm). At build time the `:engine` module
 translates it into JVM bytecode with [Endive](https://endive.run/).
 
 [AGENTS.md](AGENTS.md) explains why it is built this way, and the details
@@ -54,24 +54,19 @@ checks and tests.
 - `minSdk = 26`, `compileSdk`/`targetSdk` 37.
 - Apache 2.0; licence headers are enforced by Spotless.
 
-## Regenerating the WASM blob
+## The WASM module
 
-`engine/wasm/puzzles-midend.wasm` is built from the upstream Puzzles
-source tree, not from anything in this repository. To regenerate it:
-
-1. Check out the upstream Puzzles source.
-2. Configure with CMake using an Emscripten toolchain, passing `PUZZLES_WASM_MIDEND=ON`.
-3. Copy the resulting `puzzles-midend.wasm` output into `engine/wasm/puzzles-midend.wasm`.
-
-For example:
+`puzzles-midend.wasm` comes from the
+[puzzles-wasm releases](https://github.com/aylett/puzzles-wasm/releases); the version and
+SHA-256 in use are in `gradle/libs.versions.toml`, and Renovate updates them. To try a local build
+of that repository instead:
 
 ```sh
-emcmake cmake -B build -DPUZZLES_WASM_MIDEND=ON
-cmake --build build
+./gradlew :app:assembleDebug -PpuzzlesWasmFile=/path/to/puzzles-midend.wasm
 ```
 
-See `wasm-midend.md` in the upstream tree for what the module exports, and
-[AGENTS.md](AGENTS.md) for how this repository consumes it.
+Its [wasm-midend.md](https://github.com/aylett/puzzles-wasm/blob/main/wasm-midend.md)
+describes what the module exports, and [AGENTS.md](AGENTS.md) how this repository consumes it.
 
 ## Licence
 

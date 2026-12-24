@@ -25,9 +25,12 @@ Consequences worth internalising:
 
 ## Build pipeline
 
-`engine/wasm/puzzles-midend.wasm` is a checked-in build artefact from the CMake `PUZZLES_WASM_MIDEND`
-configuration. At build time `build-logic`'s `uk.aylett.puzzles.endive` plugin translates it into
-JVM bytecode via Endive's build-time compiler, producing three things:
+`puzzles-midend.wasm` is a release asset of <https://github.com/aylett/puzzles-wasm>, fetched by
+Gradle from an Ivy repository laid over GitHub's download URLs (`settings.gradle.kts`). Renovate bumps
+its version and SHA-256 together in `libs.versions.toml`. The digest is checked because a release
+asset, unlike a Maven Central artefact, can be replaced after publication. At build time
+`build-logic`'s `uk.aylett.puzzles.endive` plugin translates it into JVM bytecode via Endive's
+build-time compiler, producing three things:
 
 | Output | Fate |
 | --- | --- |
@@ -515,7 +518,7 @@ collection's own artwork — per-puzzle icons from its `icons/*-96d24@2x.png` an
 from its `Icon@2x.png`/`iTunesArtwork.png` — copied unmodified from
 <https://github.com/x-sheep/puzzles> (an actively-synced mirror of the `git.tartarus.org` source;
 GitHub has no first-party mirror). Both are covered by the project's own MIT-style `LICENCE`, same
-as `engine/wasm/puzzles-midend.wasm`.
+as the puzzle collection itself.
 
 They map from `GameInfo.name` (the mid-end's display name) via `GameIcons.kt`, keyed by name
 because the mid-end exposes no internal slug — most names differ from their icon filename only in

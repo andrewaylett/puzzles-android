@@ -1,5 +1,20 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "datasourceTemplate": "github-release-attachments",
+      "depNameTemplate": "aylett/puzzles-wasm",
+      "description": "The puzzle collection, whose releases are YYYY.MMDD.N",
+      "managerFilePatterns": [
+        "/^gradle/libs\\.versions\\.toml$/"
+      ],
+      "matchStrings": [
+        "puzzlesWasm = \"(?<currentValue>[^\"]+)\"\\s+puzzlesWasmSha256 = \"(?<currentDigest>[a-f0-9]{64})\""
+      ],
+      "versioningTemplate": "semver"
+    }
+  ],
   "extends": [
     "config:recommended",
     "github>andrewaylett/renovate-config"

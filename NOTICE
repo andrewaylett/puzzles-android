@@ -9,8 +9,8 @@ Collection (https://www.chiark.greenend.org.uk/~sgtatham/puzzles/), which is
 separately licensed under the MIT licence, reproduced below. The puzzle
 collection's mid-end and all of its puzzle back ends — the actual game
 implementations, one WASM module covering all of them — are built from
-unmodified upstream sources into WebAssembly and checked into this repository
-as `engine/wasm/puzzles-midend.wasm`; at build time that module is translated
+https://github.com/aylett/puzzles-wasm, a fork of the upstream sources,
+into WebAssembly as `puzzles-midend.wasm`; at build time that module is translated
 into JVM bytecode and embedded in the app. This app contains no copy of the
 collection's source code, and does not itself relicense that code — the MIT
 terms below continue to apply to it.
