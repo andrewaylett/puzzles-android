@@ -79,7 +79,7 @@ jobs:
 
     - name: Upload unsigned APK
       if: steps.plan.outputs.version
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: unsigned
         path: unsigned/
@@ -134,7 +134,7 @@ jobs:
 
     - name: Upload signed APK
       if: steps.key.outputs.present
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: signed
         path: dist/
@@ -175,7 +175,7 @@ jobs:
         upload: false
 
     - name: Upload manifest
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: packslip
         path: ${{ steps.packslip.outputs.bundle }}
