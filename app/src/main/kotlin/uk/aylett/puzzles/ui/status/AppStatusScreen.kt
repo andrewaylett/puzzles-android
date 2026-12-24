@@ -157,7 +157,6 @@ fun AppStatusScreen(
             Modifier.clickable {
               shareReport(context, report.summary, report.file, report.file.readText())
             },
-          headlineContent = { Text(report.gameName) },
           supportingContent = {
             Text(
               stringResource(R.string.app_status_report_detail, ago(report.millis), report.summary),
@@ -169,7 +168,9 @@ fun AppStatusScreen(
               contentDescription = stringResource(R.string.failure_share),
             )
           },
-        )
+        ) {
+          Text(report.gameName)
+        }
       }
       items(state.recovery.restoreMarkers) { game ->
         Line(
@@ -185,7 +186,6 @@ fun AppStatusScreen(
       items(state.games, key = GameStatus::name) { game ->
         val icon = iconFor(game.name)
         ListItem(
-          headlineContent = { Text(game.name) },
           supportingContent = { Text(gameDetails(game, size, ago)) },
           leadingContent = {
             if (icon != null) {
@@ -198,7 +198,9 @@ fun AppStatusScreen(
               Icon(Icons.Filled.Extension, contentDescription = null)
             }
           },
-        )
+        ) {
+          Text(game.name)
+        }
       }
       if (state.totalGames > state.games.size) {
         item {

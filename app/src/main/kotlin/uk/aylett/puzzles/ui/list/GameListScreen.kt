@@ -153,7 +153,6 @@ fun GameListScreen(
           items(uiState.visibleGames, key = GameInfo::index) { game ->
             val icon = iconFor(game.name)
             ListItem(
-              headlineContent = { Text(game.name) },
               leadingContent = {
                 if (icon != null) {
                   Image(
@@ -184,7 +183,9 @@ fun GameListScreen(
                       viewModel.onToggleFavourite(game)
                     },
                   ),
-            )
+            ) {
+              Text(game.name)
+            }
           }
         }
       }
