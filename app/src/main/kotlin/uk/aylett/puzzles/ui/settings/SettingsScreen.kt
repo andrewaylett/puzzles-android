@@ -87,7 +87,6 @@ fun SettingsScreen(
       item { SectionHeader(stringResource(R.string.settings_section_touch)) }
       item {
         ListItem(
-          headlineContent = { Text(stringResource(R.string.action_swap_press_gesture)) },
           supportingContent = { Text(stringResource(R.string.setting_swap_press_gesture_detail)) },
           trailingContent = {
             Switch(
@@ -95,16 +94,19 @@ fun SettingsScreen(
               onCheckedChange = viewModel::setSwapPressGesture,
             )
           },
-        )
+        ) {
+          Text(stringResource(R.string.action_swap_press_gesture))
+        }
       }
       item {
         ListItem(
-          headlineContent = { Text(stringResource(R.string.action_stylus_taps)) },
           supportingContent = { Text(stringResource(R.string.setting_stylus_taps_detail)) },
           trailingContent = {
             Switch(checked = uiState.stylusTaps, onCheckedChange = viewModel::setStylusTaps)
           },
-        )
+        ) {
+          Text(stringResource(R.string.action_stylus_taps))
+        }
       }
 
       if (catalogue == null) {
