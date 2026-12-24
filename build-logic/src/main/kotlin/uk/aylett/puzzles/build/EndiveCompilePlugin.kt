@@ -18,6 +18,7 @@
 package uk.aylett.puzzles.build
 
 import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.file.DirectoryProperty
@@ -28,6 +29,7 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -35,6 +37,8 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.bundling.Jar
 import run.endive.build.time.compiler.Config
 import run.endive.build.time.compiler.Generator
+import java.security.MessageDigest
+import java.util.HexFormat
 import javax.inject.Inject
 
 /**
@@ -50,6 +54,11 @@ abstract class EndiveCompileTask : DefaultTask() {
   @get:InputFile
   @get:PathSensitive(PathSensitivity.NONE)
   abstract val wasmFile: RegularFileProperty
+
+  /** The module's expected digest, as lower-case hex; it is not checked if this is absent. */
+  @get:Input
+  @get:Optional
+  abstract val wasmSha256: Property<String>
 
   /** Fully-qualified name of the generated loader class. */
   @get:Input
@@ -77,6 +86,22 @@ abstract class EndiveCompileTask : DefaultTask() {
   @Suppress("NewApi")
   @TaskAction
   fun generate() {
+    // The module is a release asset, which can be replaced after the fact, so a version alone does
+    // not say what we are about to compile into the app.
+    if (wasmSha256.isPresent) {
+      val actual =
+        HexFormat
+          .of()
+          .formatHex(
+            MessageDigest.getInstance("SHA-256").digest(wasmFile.get().asFile.readBytes()),
+          )
+      if (actual != wasmSha256.get()) {
+        throw GradleException(
+          "${wasmFile.get().asFile} has SHA-256 $actual, but ${wasmSha256.get()} was expected",
+        )
+      }
+    }
+
     listOf(classesDirectory, sourcesDirectory, resourcesDirectory)
       .forEach { it.get().asFile.deleteRecursively() }
 
@@ -139,6 +164,7 @@ abstract class EndiveCompilePlugin : Plugin<Project> {
       val compile =
         tasks.register("endiveCompile", EndiveCompileTask::class.java) {
           wasmFile.set(extension.wasmFile)
+          wasmSha256.set(extension.wasmSha256)
           moduleName.set(extension.moduleName)
           moduleInterface.set(extension.moduleInterface)
           classesDirectory.set(layout.buildDirectory.dir("endive/classes"))
@@ -160,6 +186,7 @@ abstract class EndiveCompilePlugin : Plugin<Project> {
 
 abstract class EndiveExtension {
   abstract val wasmFile: RegularFileProperty
+  abstract val wasmSha256: Property<String>
   abstract val moduleName: Property<String>
   abstract val moduleInterface: Property<String>
 }

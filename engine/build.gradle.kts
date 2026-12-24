@@ -40,13 +40,33 @@ androidComponents {
   }
 }
 
+// Fetched from the puzzles-wasm releases (the repository is declared in settings.gradle.kts).
+val puzzlesWasm =
+  configurations.create("puzzlesWasm") {
+    isCanBeConsumed = false
+    isTransitive = false
+  }
+
 endive {
-  wasmFile.set(layout.projectDirectory.file("wasm/puzzles-midend.wasm"))
+  // -PpuzzlesWasmFile=/path/to/puzzles-midend.wasm tries out a local build, unchecked.
+  val localWasm = providers.gradleProperty("puzzlesWasmFile")
+  if (localWasm.isPresent) {
+    wasmFile.set(file(localWasm.get()))
+  } else {
+    wasmFile.set(layout.file(puzzlesWasm.elements.map { it.single().asFile }))
+    wasmSha256.set(libs.versions.puzzlesWasmSha256)
+  }
   moduleName.set("uk.aylett.puzzles.engine.wasm.PuzzlesModule")
   moduleInterface.set("uk.aylett.puzzles.engine.wasm.Puzzles")
 }
 
 dependencies {
+  puzzlesWasm(
+    libs.versions.puzzlesWasm.map {
+      "com.github.aylett.puzzles-wasm:puzzles-midend:$it@wasm"
+    },
+  )
+
   api(libs.endive.runtime)
   api(libs.endive.wasm)
   implementation(libs.kotlinx.coroutines.android)

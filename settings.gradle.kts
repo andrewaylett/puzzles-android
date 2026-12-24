@@ -14,6 +14,16 @@ dependencyResolutionManagement {
   repositories {
     google()
     mavenCentral()
+    exclusiveContent {
+      forRepository {
+        ivy("https://github.com/aylett/puzzles-wasm/releases/download") {
+          name = "puzzlesWasmReleases"
+          patternLayout { artifact("[revision]/[artifact].[ext]") }
+          metadataSources { artifact() }
+        }
+      }
+      filter { includeModule("com.github.aylett.puzzles-wasm", "puzzles-midend") }
+    }
   }
 }
 
