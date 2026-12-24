@@ -30,7 +30,7 @@ Requirements:
 
 - Java 21 (Temurin), managed via [mise](https://mise.jdx.dev/) — see
   `mise.toml`.
-- An Android SDK with `compileSdk`/`targetSdk` 37 installed.
+- An Android SDK with platform 37.1 installed.
 
 ```sh
 ./gradlew :app:assembleDebug
@@ -105,7 +105,7 @@ For the same reason, a release cannot be installed over a debug build.
 - Kotlin throughout, `ktlint_official` style, 2-space indent, 100-column lines, no wildcard imports.
 - Java 17 bytecode, toolchain pinned to Temurin 21 via `mise.toml`.
 - Jetpack Compose with Material 3.
-- `minSdk = 26`, `compileSdk`/`targetSdk` 37.
+- `minSdk = 26`, `targetSdk` 37, `compileSdk` 37.1.
 - Apache 2.0; licence headers are enforced by Spotless.
 
 ## The WASM module
