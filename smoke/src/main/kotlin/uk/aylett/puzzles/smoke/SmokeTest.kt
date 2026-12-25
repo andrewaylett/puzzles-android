@@ -52,6 +52,8 @@ class SmokeTest {
   @Before
   fun startFromTheList() {
     device.wakeUp()
+    // A slow emulator can report its own launcher as not responding, and that covers the app.
+    device.findObject(ANR_WAIT)?.click()
     device.executeShellCommand("pm clear $APP")
     device.executeShellCommand("am start -W -n $APP/.MainActivity")
     waitFor(MENU)
@@ -204,7 +206,14 @@ class SmokeTest {
       device.findObjects(By.pkg(APP)).mapNotNull {
         runCatching { it.text ?: it.contentDescription }.getOrNull()
       }
-    throw AssertionError("Gave up waiting for $what. On screen: $onScreen")
+    // Names the system's dialog or the lock screen, if one of those is what is in the way.
+    val focus =
+      device
+        .executeShellCommand("dumpsys window displays")
+        .lines()
+        .map { it.trim() }
+        .filter { it.startsWith("mCurrentFocus=") }
+    throw AssertionError("Gave up waiting for $what. On screen: $onScreen. $focus")
   }
 
   private companion object {
@@ -213,6 +222,7 @@ class SmokeTest {
     /** The list's overflow button, which no other screen describes this way. */
     val MENU: BySelector = By.pkg(APP).desc("More options")
     val FILTER: BySelector = By.pkg(APP).clazz(FILTER_CLASS)
+    val ANR_WAIT: BySelector = By.res("android", "aerr_wait")
     val BOARD: BySelector = By.pkg(APP).clazz("android.view.SurfaceView")
   }
 }
