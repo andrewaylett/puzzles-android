@@ -56,7 +56,7 @@ jobs:
 
     # Before the emulator starts, so that the two do not compete for the runner.
     - name: Build test APKs
-      run: ./gradlew :engine:assembleDebugAndroidTest
+      run: ./gradlew assembleDebug assembleDebugAndroidTest
 
     # The runner's user may not open /dev/kvm by default, and without it the emulator is unusably slow.
     - name: Enable KVM
@@ -71,7 +71,13 @@ jobs:
       with:
         api-level: 36
         arch: x86_64
-        script: ./gradlew :engine:connectedDebugAndroidTest
+        profile: pixel_6
+        # The app pre-generates puzzles whenever it is charging, as emulators claim to be, and that
+        # would compete with the tests. One module at a time, as there is only one device.
+        script: |
+          adb shell dumpsys battery unplug
+          ./gradlew :engine:connectedDebugAndroidTest
+          ./gradlew :app:connectedDebugAndroidTest
 
     # Gradle's own output names neither the tests that ran nor those that failed. Finding no results
     # fails the step, so a run that tests nothing cannot pass.

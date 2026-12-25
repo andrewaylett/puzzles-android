@@ -45,8 +45,9 @@ checks and tests.
 | --- | --- |
 | `./gradlew :app:testDebugUnitTest` | JVM unit tests for the app (JUnit 5, MockK, `kotlinx-coroutines-test`) in `app/src/test` |
 | `./gradlew :engine:connectedDebugAndroidTest` | Tests that need the real engine under ART, in `engine/src/androidTest`; needs a device or emulator |
+| `./gradlew :app:connectedDebugAndroidTest` | Smoke tests that open each kind of screen, in `app/src/androidTest`; needs a device or emulator, and uninstalls the debug app afterwards |
 
-CI runs both, the second on an emulator, and a pull request cannot merge unless both pass.
+CI runs all of them, the last two on an emulator, and a pull request cannot merge unless they pass.
 
 ## Releases
 

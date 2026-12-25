@@ -95,7 +95,9 @@ dependencies {
   testRuntimeOnly(libs.junit.platform.launcher)
 
   androidTestImplementation(platform(libs.compose.bom))
+  androidTestImplementation(libs.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.test.junit)
+  // Not used directly: it holds Compose to a version of Espresso that runs on Android 16.
   androidTestImplementation(libs.androidx.test.espresso.core)
 }
 

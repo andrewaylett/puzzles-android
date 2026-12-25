@@ -594,6 +594,10 @@ nobody looks at a new Endive or WASM build before players have it, so the tests 
 `build.yml` is the only check the merge queue requires, and does nothing but gather the results of
 the other jobs. A job left out of its `needs` cannot block a merge.
 
+`SmokeTest` opens each kind of screen, for the updates that compile but crash or draw nothing. Keep
+it small: every update waits for it. It reads the board's pixels back from the `SurfaceView`,
+because the board never passes through Compose and so has no semantics to assert on.
+
 ## Toolchain
 
 The toolchain is pinned to Temurin 21 because AGP dislikes newer. The versions and style rules are
