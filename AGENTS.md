@@ -507,6 +507,12 @@ the current engine on demand, restoring from the save `onPause` just flushed. Re
 lazily in `onResume`, not eagerly in the `engineInvalidated` collector, so a screen that never comes
 back doesn't pay to rebuild the WASM instance just to immediately discard it again.
 
+**Showing the document picker hides the app too**, so import and export always come back to a recycled
+engine, and the picker's result is delivered before `onResume` has replaced it. Whatever acts on such
+a result must wait for a session (`GameViewModel.awaitSession`) rather than use whichever is there:
+doing without one silently exported an empty file and ignored an import. An export is copied before
+the picker opens, as coming back to a finished game replaces it.
+
 `PuzzleSession.close()` is therefore a no-op on a session whose engine is already closed, because
 `GameViewModel.onCleared` can run after `UI_HIDDEN` and before any `engineInvalidated` is handled;
 hopping onto the dead thread threw from `onDestroy` and killed the process. For the same reason a

@@ -33,6 +33,8 @@
   <string name="action_share_game_id">Share game ID</string>
   <string name="action_import">Import saved game&#8230;</string>
   <string name="action_export">Export saved game&#8230;</string>
+  <string name="export_failed">Could not save the game to that file.</string>
+  <string name="import_failed">Could not read a saved game from that file.</string>
   <string name="status_won">You won!</string>
   <string name="status_lost">You lost.</string>
   <string name="dialog_cancel">Cancel</string>

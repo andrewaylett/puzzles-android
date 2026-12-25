@@ -75,6 +75,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import uk.aylett.puzzles.R
+import uk.aylett.puzzles.data.readGame
+import uk.aylett.puzzles.data.writeGame
 import uk.aylett.puzzles.engine.ColourScheme
 import uk.aylett.puzzles.engine.ConfigField
 import uk.aylett.puzzles.engine.ConfigForm
@@ -152,6 +154,8 @@ fun GameScreen(
     }
   }
 
+  val exportFailed = stringResource(R.string.export_failed)
+  val importFailed = stringResource(R.string.import_failed)
   val exportLauncher =
     rememberLauncherForActivityResult(
       ActivityResultContracts.CreateDocument("application/octet-stream"),
@@ -159,8 +163,8 @@ fun GameScreen(
       if (uri != null) {
         scope.launch {
           val bytes = viewModel.exportBytes()
-          if (bytes != null) {
-            context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+          if (bytes == null || !context.contentResolver.writeGame(uri, bytes)) {
+            snackbarHostState.showSnackbar(exportFailed)
           }
         }
       }
@@ -169,11 +173,9 @@ fun GameScreen(
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
       if (uri != null) {
         scope.launch {
-          val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-          if (bytes != null) {
-            val error = viewModel.importBytes(bytes)
-            if (error != null) snackbarHostState.showSnackbar(error)
-          }
+          val bytes = context.contentResolver.readGame(uri)
+          val error = if (bytes == null) importFailed else viewModel.importBytes(bytes)
+          if (error != null) snackbarHostState.showSnackbar(error)
         }
       }
     }
@@ -292,7 +294,11 @@ fun GameScreen(
               },
               onExport = {
                 menuExpanded = false
-                exportLauncher.launch("${uiState.game?.name ?: "puzzle"}.sav")
+                val name = "${uiState.game?.name ?: "puzzle"}.sav"
+                scope.launch {
+                  viewModel.prepareExport()
+                  exportLauncher.launch(name)
+                }
               },
             )
           },
