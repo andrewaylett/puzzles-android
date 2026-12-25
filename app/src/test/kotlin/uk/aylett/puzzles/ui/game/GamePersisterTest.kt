@@ -32,6 +32,7 @@ import uk.aylett.puzzles.data.AppPreferences
 import uk.aylett.puzzles.data.SavedGameStore
 import uk.aylett.puzzles.engine.EngineFailure
 import uk.aylett.puzzles.engine.PuzzleSession
+import java.io.IOException
 
 /** On virtual time: the debounce is what is being tested, and it must not take real time. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -108,6 +109,23 @@ class GamePersisterTest {
       coVerify(exactly = 0) { saves.save(any(), any()) }
       // Serialising it still proved the game sound.
       assertEquals(2, serialised)
+      persister.detach()
+    }
+
+  @Test
+  fun `a save that cannot be written is tried again rather than thrown`() =
+    runTest {
+      coEvery { session.saveState() } returns
+        PuzzleSession.SavedState(byteArrayOf(1), byteArrayOf(2))
+      coEvery { saves.save(any(), any()) } throws IOException("No space left on device")
+      val persister = persister()
+      persister.attach(session, "Test", null, null)
+      advanceUntilIdle()
+
+      coEvery { saves.save(any(), any()) } returns Unit
+      persister.flush().join()
+
+      coVerify(exactly = 2) { saves.save("Test", byteArrayOf(1)) }
       persister.detach()
     }
 

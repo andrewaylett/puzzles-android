@@ -17,16 +17,32 @@ package uk.aylett.puzzles.data
 
 import android.content.Context
 import android.util.Base64
+import android.util.Log
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
-private val Context.dataStore by preferencesDataStore(name = "puzzles_prefs")
+private const val LOG_TAG = "AppPreferences"
+
+// The app reads this before it can show anything, so without a handler a damaged file would stop it
+// opening ever again. Starting from the defaults is the lesser loss; the games are kept elsewhere.
+private val Context.dataStore by preferencesDataStore(
+  name = "puzzles_prefs",
+  corruptionHandler =
+    ReplaceFileCorruptionHandler { e ->
+      Log.e(LOG_TAG, "The preferences were damaged; starting again from the defaults", e)
+      emptyPreferences()
+    },
+)
 
 /**
  * Small cross-screen bits of state that need to survive a process death: which puzzle the user
@@ -46,13 +62,22 @@ private val Context.dataStore by preferencesDataStore(name = "puzzles_prefs")
 class AppPreferences(
   private val context: Context,
 ) {
+  /** Gives up on a write the device has no room for: no preference is worth crashing over. */
+  private suspend fun write(change: (MutablePreferences) -> Unit) {
+    try {
+      context.dataStore.edit { change(it) }
+    } catch (e: IOException) {
+      Log.w(LOG_TAG, "Could not write the preferences", e)
+    }
+  }
+
   private val lastPlayedKey = stringPreferencesKey("last_played_game_name")
 
   val lastPlayedName: Flow<String?> =
     context.dataStore.data.map { it[lastPlayedKey] }
 
   suspend fun setLastPlayedName(name: String) {
-    context.dataStore.edit { it[lastPlayedKey] = name }
+    write { it[lastPlayedKey] = name }
   }
 
   private val swapPressGestureKey = booleanPreferencesKey("swap_press_gesture")
@@ -66,7 +91,7 @@ class AppPreferences(
     context.dataStore.data.map { it[swapPressGestureKey] ?: false }
 
   suspend fun setSwapPressGesture(swapped: Boolean) {
-    context.dataStore.edit { it[swapPressGestureKey] = swapped }
+    write { it[swapPressGestureKey] = swapped }
   }
 
   private val stylusTapsKey = booleanPreferencesKey("stylus_taps")
@@ -81,7 +106,7 @@ class AppPreferences(
   val stylusTaps: Flow<Boolean> = context.dataStore.data.map { it[stylusTapsKey] ?: true }
 
   suspend fun setStylusTaps(enabled: Boolean) {
-    context.dataStore.edit { it[stylusTapsKey] = enabled }
+    write { it[stylusTapsKey] = enabled }
   }
 
   private val favouritesKey = stringSetPreferencesKey("favourite_game_names")
@@ -97,7 +122,7 @@ class AppPreferences(
     name: String,
     favourite: Boolean,
   ) {
-    context.dataStore.edit {
+    write {
       val current = it[favouritesKey] ?: emptySet()
       it[favouritesKey] = if (favourite) current + name else current - name
     }
@@ -124,7 +149,7 @@ class AppPreferences(
 
   suspend fun setSharedSettings(values: Map<String, String>) {
     if (values.isEmpty()) return
-    context.dataStore.edit { prefs ->
+    write { prefs ->
       values.forEach { (id, value) -> prefs[stringPreferencesKey(settingPrefix + id)] = value }
     }
   }
@@ -136,6 +161,7 @@ class AppPreferences(
     return Base64.decode(encoded, Base64.NO_WRAP)
   }
 
+  /** Unlike the rest, throws if it cannot be written: the caller has a game to save as well. */
   suspend fun savePrefs(
     gameName: String,
     bytes: ByteArray,
