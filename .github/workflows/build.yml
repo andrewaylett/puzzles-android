@@ -76,7 +76,10 @@ jobs:
         profile: pixel_6
         # The app pre-generates puzzles whenever it is charging, as emulators claim to be, and that
         # would compete with the tests. One module at a time, as there is only one device.
+        # A busy runner can leave the emulator's own launcher not responding, and the dialog about it
+        # would cover the app. One already showing is for the smoke tests to dismiss.
         script: |
+          adb shell settings put global hide_error_dialogs 1
           adb shell dumpsys battery unplug
           ./gradlew :engine:connectedDebugAndroidTest
           ./gradlew -PsignWithDebugKey :smoke:connectedReleaseAndroidTest
