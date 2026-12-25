@@ -359,6 +359,12 @@ Generation can take many seconds, so games are made ahead of time and kept in `P
   backstop.
 - Excluded from backup: it is bulk, regenerable and says nothing about the player.
 
+**Undoing a new game is ours, not the mid-end's.** `midend.c` can undo New game, but restoring any save
+clears that, so it never worked for a pre-generated game, and it refuses to cross a change of
+parameters. `PuzzleSession.replaceGame` keeps the outgoing game as a save instead, one step each way,
+for every route that replaces the game, and drops the mid-end's copy by restoring the new game over
+itself. It lives as long as the session, so it does not survive the app being hidden.
+
 ## Custom types
 
 Applying the Custom dialog's settings stores them as a `CustomPreset` (`CustomPresetStore`), newest
