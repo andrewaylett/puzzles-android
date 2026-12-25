@@ -505,7 +505,15 @@ open `GameViewModel` to drop its session reference outright (nothing to free —
 is garbage once dereferenced) rather than close it, and `onResume` reopens a fresh session against
 the current engine on demand, restoring from the save `onPause` just flushed. Reopening happens
 lazily in `onResume`, not eagerly in the `engineInvalidated` collector, so a screen that never comes
-back doesn't pay to rebuild the WASM instance just to immediately discard it again.
+back doesn't pay to rebuild the WASM instance just to immediately discard it again. The exception is
+a player who is already back when the notification arrives: `onResume` has been and gone, so the
+collector reopens for them. The engine is closed *before* the notification is sent, so that
+`PuzzleSession.engineClosed` can say whether it was about this session's engine or the one before.
+
+A closed engine still finishes the call it is in, so a dropped session must be detached from its
+surface, or a generation that outlived its session paints over the replacement's game. Anything else
+that loads from the engine has to expect `CancellationException` from its closing, and try again;
+Settings once waited for ever for want of that.
 
 **Showing the document picker hides the app too**, so import and export always come back to a recycled
 engine, and the picker's result is delivered before `onResume` has replaced it. Whatever acts on such

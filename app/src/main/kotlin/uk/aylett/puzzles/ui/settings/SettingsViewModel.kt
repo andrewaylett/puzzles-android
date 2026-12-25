@@ -16,10 +16,14 @@
 package uk.aylett.puzzles.ui.settings
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +36,8 @@ import uk.aylett.puzzles.PuzzlesApplication
 import uk.aylett.puzzles.data.AppPreferences
 import uk.aylett.puzzles.data.settingValue
 import uk.aylett.puzzles.engine.ConfigSection
+
+private const val LOG_TAG = "SettingsViewModel"
 
 data class SettingsUiState(
   val swapPressGesture: Boolean = false,
@@ -62,8 +68,21 @@ class SettingsViewModel(
     ) { swap, stylus, catalogue, stored -> SettingsUiState(swap, stylus, catalogue, stored) }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
-  init {
-    viewModelScope.launch { catalogue.value = loadCatalogue() }
+  /**
+   * Loads the catalogue unless it already has been. Called each time the screen is shown, because
+   * the engine is recycled whenever the app is hidden: that abandons a load under way, and this
+   * outlives the screen, so loading only once could leave it waiting for ever.
+   */
+  suspend fun ensureCatalogue() {
+    while (catalogue.value == null) {
+      try {
+        catalogue.value = loadCatalogue()
+      } catch (e: CancellationException) {
+        // Ours if the screen has gone; otherwise the engine closed under us, so ask the next one.
+        currentCoroutineContext().ensureActive()
+        Log.i(LOG_TAG, "The engine closed while loading the settings; trying again", e)
+      }
+    }
   }
 
   /**

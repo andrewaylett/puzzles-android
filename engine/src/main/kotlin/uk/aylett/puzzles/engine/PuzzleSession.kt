@@ -18,13 +18,11 @@ package uk.aylett.puzzles.engine
 import android.graphics.Bitmap
 import android.util.Log
 import android.view.Surface
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import uk.aylett.puzzles.engine.render.BitmapDrawingSink
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -187,9 +185,12 @@ class PuzzleSession internal constructor(
   /**
    * Stops using the surface. Once this returns the engine thread will not touch it again, which is
    * what `surfaceDestroyed` requires, so it may be called from there on the UI thread.
+   *
+   * @param wait false to let a frame already being posted finish in its own time, for a caller that
+   *   only wants no more of them.
    */
-  fun detachSurface() {
-    sink.presenter.attach(null)
+  fun detachSurface(wait: Boolean = true) {
+    sink.presenter.detach(wait)
   }
 
   /** A copy of the pixels last drawn, or null before the first frame. For tests and diagnostics. */
@@ -938,33 +939,34 @@ class PuzzleSession internal constructor(
   }
 
   /**
-   * Frees the mid-end handle and detaches from [hooks]. Blocks the calling thread briefly, hopping
-   * onto the engine thread to do it: [AutoCloseable.close] has no suspend variant, and a `midend *`
-   * must only ever be freed from the thread that owns the instance.
+   * Frees the mid-end handle and detaches from [hooks]. The engine thread does it, as a `midend *`
+   * must only ever be freed from the thread that owns the instance, after everything already queued
+   * there. It is not waited for: this is called from `onDestroy`, and that queue can hold a
+   * generation that takes many seconds.
    *
    * Does nothing further if the engine has already been closed, which is routine rather than
    * exceptional: the shared engine is recycled when the UI is hidden, so by the time the owner is
-   * destroyed there may be no thread left to hop onto, and the instance is garbage along with its
-   * mid-end. Hopping anyway would throw from `onDestroy` and take the process down.
+   * destroyed there may be no thread left to do it, and the instance is garbage along with its
+   * mid-end. The same goes for one that closes before it gets here.
    */
   override fun close() {
     _animating.value = false
     detachSurface()
-    if (engineThread.isClosed) return
-    try {
-      runBlocking(engineThread.dispatcher) {
-        hasGame = false
-        if (hooks.drawingSink === sink) {
-          hooks.drawingSink = null
-          hooks.onActivateTimer = null
-          hooks.onDeactivateTimer = null
-          hooks.onIdsChanged = null
-        }
-        midend.midendFree(me)
+    engineThread.scope.launch {
+      hasGame = false
+      if (hooks.drawingSink === sink) {
+        hooks.drawingSink = null
+        hooks.onActivateTimer = null
+        hooks.onDeactivateTimer = null
+        hooks.onIdsChanged = null
       }
-    } catch (e: CancellationException) {
-      // The engine was closed between the check above and the hop; same outcome, just a lost race.
-      Log.w(LOG_TAG, "Engine closed while closing the session; nothing left to free", e)
+      try {
+        midend.midendFree(me)
+      } catch (e: RuntimeException) {
+        // Nobody is left to recover, and nothing here is worth the process. If the engine really is
+        // broken, the next session to use it finds out and replaces it.
+        Log.e(LOG_TAG, "Freeing a ${game.name} session failed", e)
+      }
     }
   }
 }
