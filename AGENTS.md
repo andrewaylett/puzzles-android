@@ -484,6 +484,12 @@ a Mines clock ticked into the next puzzle's status bar and a stale Netslide fram
 whatever opened afterwards. Each call therefore binds the hooks to its own session first, and a
 game's screen pauses its ViewModel when it leaves composition so that hidden sessions stop ticking.
 
+They do not all stay alive: each holds a screen-sized bitmap, and the ViewModels last as long as the
+activity, so looking through the list used up memory for good. `LiveGames` keeps the last two played,
+and an older one saves and closes its session, to be reopened as if the engine had been recycled.
+Because a session can now close under a ViewModel that lives on, a call that arrives late is
+cancelled rather than handed the freed mid-end.
+
 ## Engine failures
 
 **A trap is an exception, not an error return, and it condemns the whole engine.** A failed

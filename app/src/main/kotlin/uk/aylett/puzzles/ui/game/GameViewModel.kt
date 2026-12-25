@@ -100,14 +100,16 @@ private data class PendingSize(
  * this exposes; the composables that make up the game screen only ever read [state] and call
  * these methods, never the session directly.
  */
-class GameViewModel(
+class GameViewModel internal constructor(
   private val engines: EngineProvider,
   private val gameIndex: Int,
   private val prefsStore: AppPreferences,
   private val savedGameStore: SavedGameStore,
   private val recoveryStore: RecoveryStore,
   private val customPresetStore: CustomPresetStore,
-) : ViewModel() {
+  private val liveGames: LiveGames,
+) : ViewModel(),
+  ReleasableGame {
   private val _state = MutableStateFlow(GameUiState())
   val state: StateFlow<GameUiState> = _state.asStateFlow()
 
@@ -312,6 +314,8 @@ class GameViewModel(
         )
       _state.value = _state.value.copy(failure = report)
     }
+    // The previous session, if it was only just given up, may still be saving.
+    persister.drain()
     val saved = if (restore && !abandoned) savedGameStore.load(name) else null
 
     val session: PuzzleSession
@@ -772,6 +776,7 @@ class GameViewModel(
 
   fun onResume() {
     resumed = true
+    liveGames.resumed(this)
     viewModelScope.launch { resumeSession() }
   }
 
@@ -792,7 +797,29 @@ class GameViewModel(
     gameName?.let { prefsStore.setLastPlayedName(it) }
   }
 
+  /**
+   * Closes the session of a puzzle the player has moved on from. The next [onResume] opens another
+   * from the save, just as it does after the engine has been recycled.
+   */
+  override fun release() {
+    viewModelScope.launch {
+      // Waits for an open still under way, which would otherwise finish after this and be kept.
+      openMutex.withLock {
+        // Saved on pause, but a generation the player did not wait for may have finished since.
+        persister.flush()
+        persister.drain()
+        val unwanted = session
+        // Not if they came back meanwhile, nor if this is the only copy of their moves.
+        if (resumed || unwanted == null || persister.writeFailed) return@withLock
+        dropSession()
+        unwanted.close()
+        confirmRestore()
+      }
+    }
+  }
+
   override fun onCleared() {
+    liveGames.forget(this)
     // Queued on the engine thread before close() below queues its own, and that thread runs its
     // queue in order, so the save sees the game before it is freed.
     restoreMayConfirm = true
@@ -819,6 +846,7 @@ class GameViewModel(
             SavedGameStore(application),
             RecoveryStore(application),
             application.customPresetStore,
+            application.liveGames,
           ) as T
         }
       }

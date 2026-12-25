@@ -46,6 +46,7 @@ import uk.aylett.puzzles.pool.PoolPolicy
 import uk.aylett.puzzles.pool.PoolScheduler
 import uk.aylett.puzzles.pool.PuzzlePool
 import uk.aylett.puzzles.pool.Refill
+import uk.aylett.puzzles.ui.game.LiveGames
 import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -98,6 +99,9 @@ class PuzzlesApplication :
       puzzlePool.discard(PoolKey(game, preset.fields))
     }
   }
+
+  /** Process-wide because it weighs the game screens' ViewModels against each other. */
+  internal val liveGames = LiveGames()
 
   val poolScheduler by lazy { PoolScheduler(this) }
 

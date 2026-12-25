@@ -18,6 +18,7 @@ package uk.aylett.puzzles.engine
 import android.graphics.Bitmap
 import android.util.Log
 import android.view.Surface
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -138,9 +139,15 @@ class PuzzleSession internal constructor(
 
   private suspend fun <T> onEngine(block: suspend () -> T): T =
     engineThread.run {
+      // The handle is a pointer into memory that may hold something else by now. Cancelled, as when
+      // the engine itself has closed: the caller is asking on behalf of a screen that has moved on.
+      if (freed) throw CancellationException("The session has been closed")
       bindHooks()
       block()
     }
+
+  // Engine thread only.
+  private var freed = false
 
   /**
    * How many frames the mid-end has finished drawing, whether or not a surface was there to show
@@ -912,8 +919,14 @@ class PuzzleSession internal constructor(
    * new, so two separate calls could lose the second.
    */
   suspend fun saveState(): SavedState? =
-    onEngine {
-      if (!hasGame) null else SavedState(midend.serialise(me), midend.savePrefs(me))
+    engineThread.run {
+      // Not onEngine: a closed session has no game either, and nothing to save is an answer.
+      if (hasGame) {
+        bindHooks()
+        SavedState(midend.serialise(me), midend.savePrefs(me))
+      } else {
+        null
+      }
     }
 
   suspend fun loadPrefs(bytes: ByteArray) =
@@ -1054,6 +1067,7 @@ class PuzzleSession internal constructor(
     _animating.value = false
     detachSurface()
     engineThread.scope.launch {
+      freed = true
       hasGame = false
       if (hooks.drawingSink === sink) {
         hooks.drawingSink = null
