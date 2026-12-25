@@ -583,6 +583,11 @@ classes, so tests mock them with MockK rather than hiding them behind interfaces
 exist for the tests. Anything that needs the real engine belongs in `engine/src/androidTest`.
 The commands to run them are in the README.
 
+CI runs the device tests on an emulator because Renovate's updates merge and release themselves:
+nobody looks at a new Endive or WASM build before players have it, so the tests have to. `Build` in
+`build.yml` is the only check the merge queue requires, and does nothing but gather the results of
+the other jobs. A job left out of its `needs` cannot block a merge.
+
 ## Toolchain
 
 The toolchain is pinned to Temurin 21 because AGP dislikes newer. The versions and style rules are
