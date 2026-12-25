@@ -39,8 +39,10 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -650,6 +652,46 @@ class GameViewModelTest {
       val session = openWithSave(GameStatus.IN_PROGRESS)
 
       coVerify(exactly = 0) { session.newGame() }
+    }
+
+  @Test
+  fun `a game is exported as it was before the picker hid the app`() =
+    runTest(dispatcher) {
+      engineReady.complete(engine)
+      val vm = viewModel()
+      advanceUntilIdle()
+      coEvery { openedSessions.single().saveState() } returns
+        PuzzleSession.SavedState(byteArrayOf(7), byteArrayOf())
+
+      vm.prepareExport()
+      closedSessions = 1
+      invalidated.emit(Unit)
+      advanceUntilIdle()
+
+      assertArrayEquals(byteArrayOf(7), vm.exportBytes())
+      // Only for the one export; a later one takes its own copy.
+      assertArrayEquals(byteArrayOf(), vm.exportBytes())
+    }
+
+  @Test
+  fun `a game imported before the engine is back waits for it`() =
+    runTest(dispatcher) {
+      engineReady.complete(engine)
+      val vm = viewModel()
+      advanceUntilIdle()
+      closedSessions = 1
+      invalidated.emit(Unit)
+      advanceUntilIdle()
+
+      assertNull(vm.importBytes(byteArrayOf(5)))
+
+      assertEquals(2, openedSessions.size)
+      coVerify(exactly = 1) { openedSessions.last().deserialise(byteArrayOf(5)) }
+
+      // Laying it out must not replace it with a new game.
+      vm.onSizeChanged(100, 100, 1f)
+      advanceUntilIdle()
+      coVerify(exactly = 0) { openedSessions.last().newGame() }
     }
 
   @Test

@@ -673,10 +673,54 @@ class GameViewModel(
       it.setGameId(id)
     }
 
-  suspend fun exportBytes(): ByteArray? = guarded("saving to a file", null) { it.serialise() }
+  // The game as it was when the player asked to export it, until they have chosen where to.
+  private var pendingExport: ByteArray? = null
 
-  suspend fun importBytes(bytes: ByteArray): String? =
-    guarded("loading from a file", null) { it.deserialise(bytes) }
+  /**
+   * Takes the copy that [exportBytes] will return. Call it before showing the document picker,
+   * which hides the app and so costs us the engine: by the time it answers there may be no session,
+   * or one that has moved on to a new game.
+   */
+  suspend fun prepareExport() {
+    pendingExport = currentSave()
+  }
+
+  /** The game to export, or null if there is none. */
+  suspend fun exportBytes(): ByteArray? {
+    val prepared = pendingExport
+    pendingExport = null
+    // Nothing is prepared if the process died behind the picker; the restored game is the same one.
+    return prepared ?: currentSave()
+  }
+
+  private suspend fun currentSave(): ByteArray? {
+    awaitSession()
+    return guarded("saving to a file", null) { it.saveState()?.game }
+  }
+
+  /** @return an error message, or null on success. */
+  suspend fun importBytes(bytes: ByteArray): String? {
+    awaitSession()
+    return guarded("loading from a file", null) {
+      // Claimed first, or the first layout after coming back could find no game started yet and
+      // generate one over the top of this.
+      val hadGame = gameStarted
+      gameStarted = true
+      val error = it.deserialise(bytes)
+      if (error != null && !hadGame) it.newGame()
+      error
+    }
+  }
+
+  /**
+   * Waits until there is a session, opening one if need be. For work that arrives as the app comes
+   * back to the foreground, which is usually before [onResume] has replaced the recycled engine.
+   *
+   * Opened in our own scope, as the caller's may be cancelled part way.
+   */
+  private suspend fun awaitSession() {
+    viewModelScope.launch { openSession() }.join()
+  }
 
   fun onPause() {
     session?.setPaused(true)
