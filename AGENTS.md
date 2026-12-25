@@ -210,6 +210,14 @@ the modifier is what makes those states reachable by tapping. `midend.c` strips 
 game, so it is safe to send unconditionally. It is *not* derived from touch-versus-stylus input
 type: `STYLUS_BASED` is a compile-time flag in the C, so the mid-end will never add it for us.
 
+### Keyboard input
+
+The board takes focus and `translateKey` maps keys to the mid-end's buttons; every back end draws its
+own cursor. The arrows are always the puzzle's, so Tab is the only key that moves focus out. Undo, redo
+and new game go through `PuzzleSession` rather than as Ctrl codes, as ours do more (see *Pre-generated
+games*). The mid-end's own single-key shortcuts (`n`, `u`, `r`, on by default and a preference) act
+behind `PuzzleSession`'s back, which is why `key` checks whether the game changed.
+
 ## Traps the mid-end sets for a new front end
 
 Every one of these cost real debugging time; they are recorded so they only cost it once.

@@ -18,20 +18,27 @@ package uk.aylett.puzzles.ui.game
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.PointerId
@@ -58,14 +65,18 @@ import kotlin.math.roundToInt
  * The mapping, matching how every other Simon Tatham front end behaves, is decided by
  * [GestureTranslator]; this only feeds it pointer events and the long-press timeout. Several
  * puzzles set `REQUIRE_RBUTTON` and are unplayable without the hold gesture.
+ *
+ * Takes keyboard focus as it appears, and again when touched, so that a keyboard or D-pad plays the
+ * puzzle without first having to find it. The puzzle draws its own cursor.
  */
 @Composable
-fun PuzzleCanvas(
+internal fun PuzzleCanvas(
   frame: PuzzleFrame,
   onSurfaceChanged: (Surface, Int) -> Unit,
   onSurfaceDestroyed: () -> Unit,
   onSizeChanged: (Int, Int, Float) -> Unit,
   onPointerEvent: (PointerAction, PointerButton, Int, Int) -> Unit,
+  onKeyCommand: (KeyCommand) -> Unit,
   modifier: Modifier = Modifier,
   swapPressGesture: Boolean = false,
 ) {
@@ -87,6 +98,9 @@ fun PuzzleCanvas(
   val currentOnSurfaceChanged = rememberUpdatedState(onSurfaceChanged)
   val currentOnSurfaceDestroyed = rememberUpdatedState(onSurfaceDestroyed)
 
+  val focusRequester = remember { FocusRequester() }
+  LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
   // Gestures and sizing sit on this Box rather than on the AndroidView: a SurfaceView doesn't
   // consume touches, so they reach the parent, and the Box's size is the SurfaceView's size — the
   // surface's buffer is that size unless a fixed size is set, which is deliberately never done, so
@@ -98,9 +112,22 @@ fun PuzzleCanvas(
         .onSizeChanged {
           canvasSize = it
           onSizeChanged(it.width, it.height, density)
-        }.pointerInput(Unit) {
+        }.focusRequester(focusRequester)
+        .onKeyEvent { event ->
+          val key = event.nativeKeyEvent
+          // Held keys repeat as further presses, which is what a cursor wants.
+          if (event.type != KeyEventType.KeyDown || key.isAltPressed || key.isMetaPressed) {
+            return@onKeyEvent false
+          }
+          val command =
+            translateKey(key.keyCode, key.unicodeChar, key.isCtrlPressed, key.isShiftPressed)
+          if (command != null) onKeyCommand(command)
+          command != null
+        }.focusable()
+        .pointerInput(Unit) {
           awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
+            focusRequester.requestFocus()
             val drawn = currentFrame.value
             if (drawn.width <= 0 || drawn.height <= 0) return@awaitEachGesture
             val offset = bitmapOffset(canvasSize, drawn.width, drawn.height)
