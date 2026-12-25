@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -81,6 +82,10 @@ private val ANIMATION_IDLE_THRESHOLD = 100L.milliseconds
 // The slow-poll rate once backed off — fast enough to keep a ticking game clock (Mines, Inertia)
 // looking live, far below display refresh rate so it costs nothing while idle.
 private val ANIMATION_BACKOFF_INTERVAL = 200L.milliseconds
+
+// How long the board must sit unchanged before it is put into words. Short, as someone is waiting to
+// hear it, but a held cursor key or an animated solution need not be described at every step.
+private val DESCRIBE_DEBOUNCE_INTERVAL = 100L.milliseconds
 
 private const val LOG_TAG = "GameViewModel"
 
@@ -130,6 +135,9 @@ class GameViewModel(
 
   // The theme's palette, kept so that a replacement session opens already dressed for it.
   private var colourScheme = ColourScheme()
+
+  // Whether a screen reader wants the board in words. Nobody else pays for it.
+  private val describing = MutableStateFlow(false)
 
   // Whether the player is looking at this screen. Kept here as well as in the session because a
   // session can be opened, or finish opening, after they have gone.
@@ -401,6 +409,15 @@ class GameViewModel(
           }
         }
 
+        launch {
+          combine(describing, session.revision) { wanted, _ -> wanted }
+            .debounce(DESCRIBE_DEBOUNCE_INTERVAL)
+            .collect { wanted ->
+              val lines = if (wanted) boardLines(session) else null
+              _state.value = _state.value.copy(boardLines = lines)
+            }
+        }
+
         // Debounced so a rotation animation's stream of intermediate sizes doesn't each trigger a
         // fresh (potentially multi-second) puzzle regeneration at that size.
         launch {
@@ -424,6 +441,11 @@ class GameViewModel(
         }
       }
   }
+
+  private suspend fun boardLines(session: PuzzleSession): List<BoardLine> =
+    guarded(session, "reading the board", null) { it.textFormat() }
+      ?.let(::describeBoard)
+      .orEmpty()
 
   /**
    * Makes [session]'s preferences agree with the app-wide settings. Skipped when nothing differs,
@@ -575,6 +597,11 @@ class GameViewModel(
   fun setColourScheme(scheme: ColourScheme) {
     colourScheme = scheme
     act { it.setColourScheme(scheme) }
+  }
+
+  /** Whether to keep [GameUiState.boardLines] up to date. */
+  fun setDescribing(wanted: Boolean) {
+    describing.value = wanted
   }
 
   fun onSizeChanged(

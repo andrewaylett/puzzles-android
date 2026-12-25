@@ -30,4 +30,6 @@ data class GameUiState(
   val failure: FailureReport? = null,
   val swapPressGesture: Boolean = false,
   val stylusTaps: Boolean = true,
+  /** The board in words, for a screen reader; null when none does. Empty if the puzzle has none. */
+  val boardLines: List<BoardLine>? = null,
 )

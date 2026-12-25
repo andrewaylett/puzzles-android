@@ -22,7 +22,9 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,8 +48,12 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
+import uk.aylett.puzzles.R
 import uk.aylett.puzzles.engine.PointerAction
 import uk.aylett.puzzles.engine.PointerButton
 import uk.aylett.puzzles.engine.PuzzleFrame
@@ -68,6 +74,9 @@ import kotlin.math.roundToInt
  *
  * Takes keyboard focus as it appears, and again when touched, so that a keyboard or D-pad plays the
  * puzzle without first having to find it. The puzzle draws its own cursor.
+ *
+ * A screen reader finds nothing in a surface, so [lines] says in words what is on it:
+ * null when nobody is listening, empty when the puzzle cannot be put into words.
  */
 @Composable
 internal fun PuzzleCanvas(
@@ -79,6 +88,7 @@ internal fun PuzzleCanvas(
   onKeyCommand: (KeyCommand) -> Unit,
   modifier: Modifier = Modifier,
   swapPressGesture: Boolean = false,
+  lines: List<BoardLine>? = null,
 ) {
   var canvasSize by remember { mutableStateOf(IntSize.Zero) }
   val density = LocalDensity.current.density
@@ -101,6 +111,9 @@ internal fun PuzzleCanvas(
   val focusRequester = remember { FocusRequester() }
   LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
+  val description =
+    stringResource(if (lines?.isEmpty() == true) R.string.board_without_words else R.string.board)
+
   // Gestures and sizing sit on this Box rather than on the AndroidView: a SurfaceView doesn't
   // consume touches, so they reach the parent, and the Box's size is the SurfaceView's size — the
   // surface's buffer is that size unless a fixed size is set, which is deliberately never done, so
@@ -109,6 +122,7 @@ internal fun PuzzleCanvas(
     modifier =
       modifier
         .fillMaxSize()
+        .semantics { contentDescription = description }
         .onSizeChanged {
           canvasSize = it
           onSizeChanged(it.width, it.height, density)
@@ -215,6 +229,27 @@ internal fun PuzzleCanvas(
         }
       },
     )
+
+    lines?.let { BoardLines(it) }
+  }
+}
+
+/**
+ * Lays [lines] invisibly over the board, sharing its height, so that a screen reader can step
+ * through them or have them read under a finger. It takes no touches: those still reach the puzzle.
+ *
+ * Inside the board rather than beside it, as anything covered by a sibling is hidden from screen
+ * readers.
+ */
+@Composable
+private fun BoardLines(lines: List<BoardLine>) {
+  Column(modifier = Modifier.fillMaxSize()) {
+    for (line in lines) {
+      val spoken = stringResource(R.string.board_line, line.number, line.text)
+      Box(
+        modifier = Modifier.weight(1f).fillMaxWidth().semantics { contentDescription = spoken },
+      )
+    }
   }
 }
 
