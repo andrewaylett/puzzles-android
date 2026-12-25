@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
@@ -32,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import uk.aylett.puzzles.R
 import uk.aylett.puzzles.data.CustomPreset
@@ -89,7 +91,11 @@ fun PresetsDialog(
                 .fillMaxWidth()
                 .then(
                   if (entry.preset != null) {
-                    Modifier.clickable {
+                    // Says which type is in force, as the tick does.
+                    Modifier.selectable(
+                      selected = entry.preset.id == currentPresetId,
+                      role = Role.RadioButton,
+                    ) {
                       onSelect(entry.preset.id)
                       onDismiss()
                     }
@@ -117,7 +123,7 @@ fun PresetsDialog(
             modifier =
               Modifier
                 .fillMaxWidth()
-                .clickable {
+                .selectable(selected = preset == currentCustom, role = Role.RadioButton) {
                   onSelectCustom(preset)
                   onDismiss()
                 }.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 16.dp),

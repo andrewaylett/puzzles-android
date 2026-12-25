@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -95,12 +97,10 @@ fun SettingsScreen(
       item { SectionHeader(stringResource(R.string.settings_section_touch)) }
       item {
         ListItem(
+          modifier = switchRow(uiState.swapPressGesture, viewModel::setSwapPressGesture),
           supportingContent = { Text(stringResource(R.string.setting_swap_press_gesture_detail)) },
           trailingContent = {
-            Switch(
-              checked = uiState.swapPressGesture,
-              onCheckedChange = viewModel::setSwapPressGesture,
-            )
+            Switch(checked = uiState.swapPressGesture, onCheckedChange = null)
           },
         ) {
           Text(stringResource(R.string.action_swap_press_gesture))
@@ -108,10 +108,9 @@ fun SettingsScreen(
       }
       item {
         ListItem(
+          modifier = switchRow(uiState.stylusTaps, viewModel::setStylusTaps),
           supportingContent = { Text(stringResource(R.string.setting_stylus_taps_detail)) },
-          trailingContent = {
-            Switch(checked = uiState.stylusTaps, onCheckedChange = viewModel::setStylusTaps)
-          },
+          trailingContent = { Switch(checked = uiState.stylusTaps, onCheckedChange = null) },
         ) {
           Text(stringResource(R.string.action_stylus_taps))
         }
@@ -147,6 +146,12 @@ fun SettingsScreen(
     }
   }
 }
+
+/** Makes a whole row the switch, so that it is announced with its name and can be tapped anywhere. */
+private fun switchRow(
+  checked: Boolean,
+  onChange: (Boolean) -> Unit,
+) = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
 
 /**
  * @param showGames whether to say which puzzles a setting affects; pointless for a setting every

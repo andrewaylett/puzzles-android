@@ -67,6 +67,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -201,7 +205,10 @@ fun GameScreen(
           title = { Text(uiState.game?.name ?: stringResource(R.string.loading)) },
           navigationIcon = {
             IconButton(onClick = onBack) {
-              Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+              Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.action_back),
+              )
             }
           },
           actions = {
@@ -246,7 +253,10 @@ fun GameScreen(
               )
             }
             IconButton(onClick = { menuExpanded = true }) {
-              Icon(Icons.Filled.MoreVert, contentDescription = null)
+              Icon(
+                Icons.Filled.MoreVert,
+                contentDescription = stringResource(R.string.action_game_menu),
+              )
             }
             GameOverflowMenu(
               expanded = menuExpanded,
@@ -336,9 +346,16 @@ fun GameScreen(
               }
             // Tapping the banner starts the next game: once the puzzle is over it is the obvious
             // thing to reach for, and it saves a trip into the menu.
+            val newGameLabel = stringResource(R.string.action_new_game)
             Surface(
               onClick = viewModel::newGame,
-              modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+              modifier =
+                Modifier.align(Alignment.TopCenter).padding(top = 12.dp).semantics {
+                  // Announced as it appears, as nothing else would say that the game had ended.
+                  liveRegion = LiveRegionMode.Polite
+                  // Names the action; the text says only how the game went. Null keeps onClick's.
+                  onClick(label = newGameLabel, action = null)
+                },
               color = MaterialTheme.colorScheme.primaryContainer,
               shape = MaterialTheme.shapes.medium,
             ) {
