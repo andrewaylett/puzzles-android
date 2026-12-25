@@ -603,8 +603,11 @@ nobody looks at a new Endive or WASM build before players have it, so the tests 
 the other jobs. A job left out of its `needs` cannot block a merge.
 
 `SmokeTest` opens each kind of screen, for the updates that compile but crash or draw nothing. Keep
-it small: every update waits for it. It reads the board's pixels back from the `SurfaceView`,
-because the board never passes through Compose and so has no semantics to assert on.
+it small: every update waits for it. It is a module of its own that drives the app from another
+process, because it has to test the APK that R8 minified, which is the one players get. Tests in
+`app/src/androidTest` would share the app's process and libraries, and the keep rules they would
+need would change what was being tested. So it knows the app only by what is on the screen, and finds
+out whether a puzzle was drawn by looking at a screenshot.
 
 ## Toolchain
 
