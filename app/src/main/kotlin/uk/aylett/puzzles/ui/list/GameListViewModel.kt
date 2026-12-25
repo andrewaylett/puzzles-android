@@ -53,12 +53,13 @@ class GameListViewModel(
 
   init {
     viewModelScope.launch {
-      prefs.favourites.collect { _uiState.value = _uiState.value.copy(favourites = it) }
-    }
-    viewModelScope.launch {
-      val engine = engines.engine()
-      // Keep any filter typed while the engine was still loading.
-      _uiState.value = _uiState.value.copy(games = engine.games, loading = false)
+      val games = engines.engine().games
+      // Not loaded until the favourites are too. The list keeps its first visible row in place when
+      // rows are inserted above it, so favourites arriving late would be left off the top.
+      prefs.favourites.collect {
+        // Copying keeps any filter typed while loading.
+        _uiState.value = _uiState.value.copy(games = games, favourites = it, loading = false)
+      }
     }
   }
 
