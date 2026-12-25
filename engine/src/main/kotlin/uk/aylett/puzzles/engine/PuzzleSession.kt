@@ -200,8 +200,8 @@ class PuzzleSession internal constructor(
     if (!hasGame) return
     publish {
       it.copy(
-        canUndo = midend.canUndo(me),
-        canRedo = midend.canRedo(me),
+        canUndo = midend.canUndo(me) || gameBefore != null,
+        canRedo = midend.canRedo(me) || gameAfter != null,
         status = midend.status(me),
         hasStatusBar = midend.wantsStatusbar(me),
         gameId = midend.getGameId(me),
@@ -327,6 +327,49 @@ class PuzzleSession internal constructor(
     return true
   }
 
+  // The games either side of this one, as saves, for undoing past its first move or redoing past its
+  // last. See [replaceGame].
+  private var gameBefore: ByteArray? = null
+  private var gameAfter: ByteArray? = null
+
+  /**
+   * Runs [start], which puts another game in place of this one, so that undo can bring this one
+   * back. @return the error from [start], in which case nothing was replaced.
+   *
+   * New game sits beside undo, and one stray tap should not cost a game. The mid-end has an undo for
+   * this of its own, but it does not cover a pre-generated game (restoring any save discards it) nor
+   * a change of parameters, so we keep the outgoing game ourselves whichever way the new one comes.
+   *
+   * [start] has to include any change to the parameters: a save records those in force, so one made
+   * after they had changed would claim the old game had been played with the new ones.
+   */
+  private fun replaceGame(start: () -> String?): String? {
+    val outgoing = if (hasGame) midend.serialise(me) else null
+    val error = start()
+    if (error != null) return error
+    // Drops the mid-end's own undo, or it would answer first and there would be two to step through.
+    if (midend.canUndo(me) && outgoing != null) midend.deserialise(me, midend.serialise(me))
+    gameBefore = outgoing
+    gameAfter = null
+    return null
+  }
+
+  /** Swaps in [save], a neighbour of the current game, returning the current one to go back to. */
+  private fun swapGame(save: ByteArray): ByteArray? {
+    val current = midend.serialise(me)
+    val error = midend.deserialise(me, save)
+    if (error != null) {
+      Log.w(LOG_TAG, "Could not go back to another ${game.name}: $error")
+      return null
+    }
+    changed()
+    applySize()
+    applyPalette()
+    forceRedraw()
+    redrawAndSync()
+    return current
+  }
+
   private fun setBusy(busy: Boolean) {
     publish { it.copy(busy = busy) }
   }
@@ -387,7 +430,10 @@ class PuzzleSession internal constructor(
   suspend fun newGame() =
     onEngine {
       setBusy(true)
-      startNewGame(fromSource = true)
+      replaceGame {
+        startNewGame(fromSource = true)
+        null
+      }
       applySize()
       applyPalette()
       forceRedraw()
@@ -398,18 +444,35 @@ class PuzzleSession internal constructor(
   suspend fun restart() =
     onEngine {
       midend.restartGame(me)
+      gameAfter = null
       changed()
       redrawAndSync()
     }
 
+  /** Undoes the last move, or at the start of a game goes back to the one before it. */
   suspend fun undo() =
     onEngine {
-      processKey(0, 0, Buttons.UI_UNDO)
+      val before = gameBefore
+      if (before == null || midend.canUndo(me)) {
+        processKey(0, 0, Buttons.UI_UNDO)
+      } else {
+        // One step only: the game before that was forgotten when this one's predecessor was replaced.
+        gameBefore = null
+        gameAfter = swapGame(before)
+        syncMeta()
+      }
     }
 
   suspend fun redo() =
     onEngine {
-      processKey(0, 0, Buttons.UI_REDO)
+      val after = gameAfter
+      if (after == null || midend.canRedo(me)) {
+        processKey(0, 0, Buttons.UI_REDO)
+      } else {
+        gameAfter = null
+        gameBefore = swapGame(after)
+        syncMeta()
+      }
     }
 
   /** @return an error message, or null on success. */
@@ -417,7 +480,10 @@ class PuzzleSession internal constructor(
     onEngine {
       setBusy(true)
       val error = midend.solve(me)
-      if (error == null) changed()
+      if (error == null) {
+        gameAfter = null
+        changed()
+      }
       redrawAndSync()
       setBusy(false)
       error
@@ -478,7 +544,12 @@ class PuzzleSession internal constructor(
     code: Int,
   ) {
     val result = midend.processKey(me, x, y, code)
-    if (result == PKR_SOME_EFFECT) changed()
+    if (result == PKR_SOME_EFFECT) {
+      changed()
+      // As a move discards the moves after it. This also counts moving a cursor, which the result
+      // cannot tell apart; all it costs is the way forward to a game already backed out of.
+      if (code != Buttons.UI_UNDO && code != Buttons.UI_REDO) gameAfter = null
+    }
     redrawAndSync()
   }
 
@@ -580,8 +651,11 @@ class PuzzleSession internal constructor(
   suspend fun applyPreset(id: Int) =
     onEngine {
       setBusy(true)
-      selectPreset(id)
-      startNewGame(fromSource = true)
+      replaceGame {
+        selectPreset(id)
+        startNewGame(fromSource = true)
+        null
+      }
       applySize()
       applyPalette()
       forceRedraw()
@@ -650,7 +724,20 @@ class PuzzleSession internal constructor(
     fields: List<ConfigField>,
   ): String? =
     onEngine {
-      val error = writeConfig(section, fields)
+      val changesGame = section != ConfigSection.PREFS
+      if (changesGame) setBusy(true)
+      val error =
+        if (changesGame) {
+          replaceGame {
+            writeConfig(section, fields).also {
+              // Only the settings section asks for a *kind* of game. The seed and description
+              // sections name one, which a pre-generated game would not be.
+              if (it == null) startNewGame(fromSource = section == ConfigSection.SETTINGS)
+            }
+          }
+        } else {
+          writeConfig(section, fields)
+        }
       if (error == null) {
         // midend_set_config only records the new settings; it never generates. Upstream's own
         // front ends call midend_new_game afterwards for every section except preferences (see
@@ -658,18 +745,14 @@ class PuzzleSession internal constructor(
         // an existing game is presented, not what it is.
         // Preferences are saved beside the game, so they count as a change too.
         changed()
-        if (section != ConfigSection.PREFS) {
-          setBusy(true)
-          // Only the settings section asks for a *kind* of game. The seed and description sections
-          // name one, which a pre-generated game would not be.
-          startNewGame(fromSource = section == ConfigSection.SETTINGS)
+        if (changesGame) {
           applySize()
           applyPalette()
           forceRedraw()
-          setBusy(false)
         }
         redrawAndSync()
       }
+      if (changesGame) setBusy(false)
       error
     }
 
@@ -741,9 +824,11 @@ class PuzzleSession internal constructor(
       // midend_game_id only parses and stores the id; it does not generate. Upstream always
       // follows a successful call with midend_new_game (see gtk.c), and without it the mid-end is
       // left with a description but no game, which asserts the moment anything tries to draw.
-      val error = midend.gameId(me, id)
+      val error =
+        replaceGame {
+          midend.gameId(me, id).also { if (it == null) startNewGame() }
+        }
       if (error == null) {
-        startNewGame()
         applySize()
         applyPalette()
         forceRedraw()
@@ -765,8 +850,11 @@ class PuzzleSession internal constructor(
     onEngine {
       setBusy(true)
       try {
+        val outgoing = if (hasGame) midend.serialise(me) else null
         val error = midend.deserialise(me, bytes)
         if (error == null) {
+          gameBefore = outgoing
+          gameAfter = null
           // A restored save *is* a game, so this is the other legitimate route to hasGame.
           hasGame = true
           changed()

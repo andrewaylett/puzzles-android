@@ -19,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -87,6 +88,58 @@ class PregeneratedGameTest {
           assertEquals(id, session.gameId())
           assertNull(session.solve())
           assertEquals(settings, source.asked.single().second)
+        }
+      }
+    }
+
+  @Test
+  fun aNewGameCanBeUndoneHoweverItWasMade() =
+    runBlocking {
+      withNetslide { engine, game ->
+        val (save, pooled, settings) = generate(engine, game, 0)
+        engine.openGame(game.index).use { session ->
+          session.selectSettings(settings)
+          session.resize(600, 600)
+          session.newGame()
+          val first = session.gameId()
+          assertFalse(session.frames.value.canUndo)
+
+          engine.newGameSource = OneShot(save)
+          session.newGame()
+          assertEquals(pooled, session.gameId())
+          assertTrue(session.frames.value.canUndo)
+          session.undo()
+          assertEquals(first, session.gameId())
+          // One step, not a history.
+          assertFalse(session.frames.value.canUndo)
+          assertTrue(session.frames.value.canRedo)
+          session.redo()
+          assertEquals(pooled, session.gameId())
+
+          // The source is empty now, so this one is generated.
+          session.newGame()
+          assertNotEquals(pooled, session.gameId())
+          session.undo()
+          assertEquals(pooled, session.gameId())
+        }
+      }
+    }
+
+  @Test
+  fun changingTheTypeCanBeUndoneAndPutsTheOldTypeBack() =
+    runBlocking {
+      withNetslide { engine, game ->
+        engine.openGame(game.index).use { session ->
+          val presets = session.presets().filterIsInstance<PresetEntry.Preset>()
+          session.resize(600, 600)
+          session.applyPreset(presets[0].id)
+          val first = session.gameId()
+
+          session.applyPreset(presets[1].id)
+          session.undo()
+
+          assertEquals(first, session.gameId())
+          assertEquals(presets[0].id, session.currentPresetId())
         }
       }
     }
