@@ -84,13 +84,16 @@ jobs:
           ./gradlew :engine:connectedDebugAndroidTest
           ./gradlew -PsignWithDebugKey :smoke:connectedReleaseAndroidTest
 
-    # Gradle's own output names neither the tests that ran nor those that failed. Finding no results
-    # fails the step, so a run that tests nothing cannot pass.
+    # Gradle's own output names neither the tests that ran nor those that failed, and it succeeds
+    # without running any if the app will not install. Finding no results for a module fails the
+    # step, so a run that leaves one untested cannot pass.
     - name: List results
       if: always()
       run: |
-        grep -rhE --include='TEST-*.xml' '<(testsuite|testcase|failure|skipped)\b' \
-          */build/outputs/androidTest-results/
+        for module in engine smoke; do
+          grep -rhE --include='TEST-*.xml' '<(testsuite|testcase|failure|skipped)\b' \
+            "$module/build/outputs/androidTest-results/"
+        done
 
     - name: Upload test reports
       if: failure()
