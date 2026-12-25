@@ -326,6 +326,14 @@ fun GameScreen(
               onSurfaceDestroyed = viewModel::detachSurface,
               onSizeChanged = viewModel::onSizeChanged,
               onPointerEvent = viewModel::pointer,
+              onKeyCommand = { command ->
+                when (command) {
+                  is KeyCommand.Press -> viewModel.key(command.button)
+                  KeyCommand.Undo -> viewModel.undo()
+                  KeyCommand.Redo -> viewModel.redo()
+                  KeyCommand.NewGame -> viewModel.newGame()
+                }
+              },
               modifier = Modifier.fillMaxSize(),
               swapPressGesture = uiState.swapPressGesture,
             )

@@ -126,6 +126,24 @@ class PregeneratedGameTest {
     }
 
   @Test
+  fun aNewGameTypedAtTheKeyboardCanBeUndoneTheSameWay() =
+    runBlocking {
+      withNetslide { engine, game ->
+        engine.openGame(game.index).use { session ->
+          session.resize(600, 600)
+          session.newGame()
+          val first = session.gameId()
+
+          session.key('n'.code)
+          assertNotEquals(first, session.gameId())
+          session.undo()
+
+          assertEquals(first, session.gameId())
+        }
+      }
+    }
+
+  @Test
   fun changingTheTypeCanBeUndoneAndPutsTheOldTypeBack() =
     runBlocking {
       withNetslide { engine, game ->

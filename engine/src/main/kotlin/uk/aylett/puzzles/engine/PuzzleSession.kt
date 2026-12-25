@@ -36,6 +36,9 @@ private const val MAX_BACKGROUND_SHIFT = 0.15f
 /** `PKR_SOME_EFFECT` from `puzzles.h`: the only `midend_process_key` result that changed anything. */
 private const val PKR_SOME_EFFECT = 1
 
+/** What the mid-end takes for new game, undo and redo when a puzzle has no other use for them. */
+private val GAME_SHORTCUTS = "nNuUrR".map { it.code }.toSet()
+
 /** Upstream's keyword for the "keep square selected after pencil mark" preference. */
 private const val KEEP_PENCIL_HIGHLIGHT_KW = "pencil-keep-highlight"
 
@@ -559,7 +562,17 @@ class PuzzleSession internal constructor(
 
   suspend fun key(button: Int) =
     onEngine {
+      if (!hasGame) return@onEngine
+      val id = midend.getGameId(me)
       processKey(0, 0, button)
+      // The mid-end has single-key shortcuts of its own (a preference), so typing can start a new
+      // game or go back to one. It keeps its own undo for those, which ours would only confuse.
+      // Only for those keys, as Mines' id also changes when its first square is opened.
+      if (button in GAME_SHORTCUTS && midend.getGameId(me) != id) {
+        gameBefore = null
+        gameAfter = null
+        syncMeta()
+      }
     }
 
   suspend fun presets(): List<PresetEntry> =
