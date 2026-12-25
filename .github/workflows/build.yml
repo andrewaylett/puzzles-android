@@ -56,7 +56,9 @@ jobs:
 
     # Before the emulator starts, so that the two do not compete for the runner.
     - name: Build test APKs
-      run: ./gradlew assembleDebug assembleDebugAndroidTest
+      run: |
+        ./gradlew -PsignWithDebugKey \
+          :engine:assembleDebugAndroidTest :app:assembleRelease :smoke:assembleRelease
 
     # The runner's user may not open /dev/kvm by default, and without it the emulator is unusably slow.
     - name: Enable KVM
@@ -77,7 +79,7 @@ jobs:
         script: |
           adb shell dumpsys battery unplug
           ./gradlew :engine:connectedDebugAndroidTest
-          ./gradlew :app:connectedDebugAndroidTest
+          ./gradlew -PsignWithDebugKey :smoke:connectedReleaseAndroidTest
 
     # Gradle's own output names neither the tests that ran nor those that failed. Finding no results
     # fails the step, so a run that tests nothing cannot pass.

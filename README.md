@@ -45,7 +45,7 @@ checks and tests.
 | --- | --- |
 | `./gradlew :app:testDebugUnitTest` | JVM unit tests for the app (JUnit 5, MockK, `kotlinx-coroutines-test`) in `app/src/test` |
 | `./gradlew :engine:connectedDebugAndroidTest` | Tests that need the real engine under ART, in `engine/src/androidTest`; needs a device or emulator |
-| `./gradlew :app:connectedDebugAndroidTest` | Smoke tests that open each kind of screen, in `app/src/androidTest`; needs a device or emulator, and uninstalls the debug app afterwards |
+| `./gradlew -PsignWithDebugKey :smoke:connectedReleaseAndroidTest` | Smoke tests that open each kind of screen in the minified release build, in `smoke`; needs a device or emulator. Clears the data of any development build installed there; it cannot replace a published release |
 
 CI runs all of them, the last two on an emulator, and a pull request cannot merge unless they pass.
 

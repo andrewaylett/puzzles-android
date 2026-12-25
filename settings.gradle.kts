@@ -31,3 +31,4 @@ rootProject.name = "puzzles"
 
 include(":engine")
 include(":app")
+include(":smoke")
