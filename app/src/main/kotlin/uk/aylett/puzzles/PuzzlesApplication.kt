@@ -233,14 +233,20 @@ class PuzzlesApplication :
     super.onTrimMemory(level)
     if (level < TRIM_MEMORY_UI_HIDDEN) return
     applicationScope.launch {
-      val stale = engineMutex.withLock { engineDeferred.also { engineDeferred = null } }
-      if (stale != null) _engineStatus.value = EngineStatus.NotLoaded(EngineEnd.TRIMMED)
-      _engineInvalidated.emit(Unit)
+      val stale =
+        engineMutex.withLock {
+          engineDeferred.also {
+            engineDeferred = null
+            if (it != null) _engineStatus.value = EngineStatus.NotLoaded(EngineEnd.TRIMMED)
+          }
+        }
       // If creating that engine failed there is nothing to close, and rethrowing here would take
       // the whole process down while it is backgrounded, for no benefit: the next engine() call
       // builds a fresh one regardless.
       runCatching { stale?.await()?.close() }
         .onFailure { Log.w("PuzzlesApplication", "Discarding the stale engine failed", it) }
+      // Only once it is closed, as that is how a session tells whether this was about its engine.
+      _engineInvalidated.emit(Unit)
     }
   }
 }

@@ -37,7 +37,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -132,6 +131,10 @@ class GameViewModel(
   // The theme's palette, kept so that a replacement session opens already dressed for it.
   private var colourScheme = ColourScheme()
 
+  // Whether the player is looking at this screen. Kept here as well as in the session because a
+  // session can be opened, or finish opening, after they have gone.
+  private var resumed = false
+
   /** Whether this session has a game yet, either restored from a save or freshly generated. */
   private var gameStarted = false
 
@@ -198,9 +201,14 @@ class GameViewModel(
 
     viewModelScope.launch {
       engines.engineInvalidated.collect {
+        // Not necessarily ours: a quick return may already have opened a session on the next one.
+        if (session?.engineClosed == true) dropRecycledSession()
         // Reopening happens lazily in onResume, the next time this screen actually needs the
-        // engine, not eagerly here while still backgrounded.
-        dropRecycledSession()
+        // engine, not eagerly here while still backgrounded. But if the player is already back,
+        // onResume has been and gone, perhaps finding an engine that was only about to close.
+        // Launched, as it can be cancelled by losing its engine in turn, and must not take this
+        // collector with it.
+        if (resumed) launch { resumeSession() }
       }
     }
   }
@@ -214,6 +222,9 @@ class GameViewModel(
     animationJob?.cancel()
     animationJob = null
     sessionJob?.cancel()
+    // A closed engine still finishes the call it is in, which would paint the old game over its
+    // replacement's. Not waited for, as a frame being posted can itself be waiting for this thread.
+    session?.detachSurface(wait = false)
     persister.detach()
     session = null
   }
@@ -301,6 +312,7 @@ class GameViewModel(
     var savedPrefs: ByteArray?
     try {
       session = engine.openGame(gameIndex)
+      if (!resumed) session.setPaused(true)
       this.session = session
       stage("session published, game not yet restored")
       savedPrefs = prefsStore.loadPrefs(name)
@@ -347,7 +359,6 @@ class GameViewModel(
     // game is treated as nothing to restore: leaving gameStarted false has the sizing collector
     // below generate a fresh one. Lost games stay, as the player may want to undo the mistake.
     gameStarted = restored && session.frames.value.status != GameStatus.WON
-    prefsStore.setLastPlayedName(name)
     // Only now that any restore has settled: before it the session holds no game, or not the
     // player's, and saving it would replace their save with that.
     persister.attach(session, name, saved.takeIf { restored }, savedPrefs)
@@ -393,7 +404,9 @@ class GameViewModel(
         // Debounced so a rotation animation's stream of intermediate sizes doesn't each trigger a
         // fresh (potentially multi-second) puzzle regeneration at that size.
         launch {
-          pendingSize.filterNotNull().debounce(150.milliseconds).collectLatest { (w, h, density) ->
+          // Not collectLatest: a call into the engine cannot be interrupted, only cancelled before it
+          // starts, and a first game cancelled that way would never be generated.
+          pendingSize.filterNotNull().debounce(150.milliseconds).collect { (w, h, density) ->
             guarded(session, "sizing the game", Unit) {
               it.resize(w, h, density)
               restoreMayConfirm = true
@@ -723,6 +736,7 @@ class GameViewModel(
   }
 
   fun onPause() {
+    resumed = false
     session?.setPaused(true)
     // The player may be leaving for good, and gets no more chances: do not wait out the debounce.
     restoreMayConfirm = true
@@ -730,17 +744,25 @@ class GameViewModel(
   }
 
   fun onResume() {
-    viewModelScope.launch {
-      // The engine may have been recycled while backgrounded (see the engineInvalidated
-      // collector in init); reopen against the current one before resuming ticking.
-      // The engineInvalidated notification is delivered asynchronously and can lose the race with
-      // a quick return to the app, so don't rely on it having cleared the session: openSession asks
-      // the session itself whether its engine survived.
-      // Asked even if there is a session, as it is published before its open has finished: this
-      // then waits for that, and replaces the session if the engine went away meanwhile.
-      openSession()
-      session?.setPaused(false)
-    }
+    resumed = true
+    viewModelScope.launch { resumeSession() }
+  }
+
+  private suspend fun resumeSession() {
+    // The engine may have been recycled while backgrounded (see the engineInvalidated
+    // collector in init); reopen against the current one before resuming ticking.
+    // The engineInvalidated notification is delivered asynchronously and can lose the race with
+    // a quick return to the app, so don't rely on it having cleared the session: openSession asks
+    // the session itself whether its engine survived.
+    // Asked even if there is a session, as it is published before its open has finished: this
+    // then waits for that, and replaces the session if the engine went away meanwhile.
+    openSession()
+    // Opening can take seconds, and the player may have left again meanwhile.
+    if (!resumed) return
+    session?.setPaused(false)
+    // On every return, not only when a session is opened: going back to a puzzle whose session is
+    // still alive makes it the last played just the same.
+    gameName?.let { prefsStore.setLastPlayedName(it) }
   }
 
   override fun onCleared() {

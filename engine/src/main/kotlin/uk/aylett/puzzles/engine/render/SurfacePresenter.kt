@@ -17,7 +17,11 @@ package uk.aylett.puzzles.engine.render
 
 import android.graphics.Bitmap
 import android.view.Surface
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+
+private const val FILLER_IDLE_SECONDS = 1L
 
 /**
  * Puts finished frames on a [Surface] owned by the UI, from the engine thread.
@@ -50,8 +54,12 @@ internal class SurfacePresenter {
   // avoid painting over a puzzle that arrived while it was waiting for the lock.
   @Volatile private var presented = false
 
+  // Lets its thread go when idle. There is a presenter per session, sessions are dropped without
+  // being closed when the engine is recycled, and each would otherwise leave a thread behind.
   private val filler =
-    Executors.newSingleThreadExecutor { r -> Thread(r, "surface-filler").apply { isDaemon = true } }
+    ThreadPoolExecutor(1, 1, FILLER_IDLE_SECONDS, TimeUnit.SECONDS, LinkedBlockingQueue()) { r ->
+      Thread(r, "surface-filler").apply { isDaemon = true }
+    }.apply { allowCoreThreadTimeOut(true) }
 
   // Replaced as a unit so that present never sees a new surface with an old background.
   @Volatile private var target: Target? = null
@@ -91,23 +99,26 @@ internal class SurfacePresenter {
   }
 
   /**
-   * Replaces the target surface, or detaches with null. Callable from any thread. [background]
-   * fills whatever the puzzle doesn't cover, because a surface's untouched pixels show as black
-   * rather than as the screen behind it.
+   * Replaces the target surface. Callable from any thread. [background] fills whatever the puzzle
+   * doesn't cover, because a surface's untouched pixels show as black rather than as the screen
+   * behind it.
    */
   fun attach(
-    surface: Surface?,
-    background: Int = 0,
+    surface: Surface,
+    background: Int,
   ) {
-    if (surface != null) {
-      // Lock-free: see the class documentation.
-      presented = false
-      target = Target(surface, background)
-      return
-    }
+    // Lock-free: see the class documentation.
+    presented = false
+    target = Target(surface, background)
+  }
+
+  /**
+   * Presents nothing more. With [wait], any frame already being posted is waited out, so that the
+   * surface is unused when this returns.
+   */
+  fun detach(wait: Boolean) {
     target = null
-    // Wait out any frame already being posted, so the surface is unused when this returns.
-    synchronized(lock) {}
+    if (wait) synchronized(lock) {}
   }
 
   /**

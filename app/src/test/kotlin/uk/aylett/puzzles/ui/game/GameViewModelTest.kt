@@ -216,6 +216,7 @@ class GameViewModelTest {
       val vm = viewModel()
       advanceUntilIdle()
 
+      closedSessions = 1
       invalidated.emit(Unit)
       advanceUntilIdle()
       coVerify(exactly = 1) { engine.openGame(any()) }
@@ -241,6 +242,102 @@ class GameViewModelTest {
       verify(exactly = 0) { openedSessions.first().close() }
       verify(exactly = 0) { openedSessions.first().setPaused(false) }
       verify(exactly = 1) { openedSessions.last().setPaused(false) }
+    }
+
+  @Test
+  fun `a player who is back before the engine closes gets a new session when it does`() =
+    runTest(dispatcher) {
+      engineReady.complete(engine)
+      val vm = viewModel()
+      vm.onResume()
+      advanceUntilIdle()
+      vm.onPause()
+      vm.onResume() // the engine has been given up, but has not closed yet
+      advanceUntilIdle()
+      assertEquals(1, openedSessions.size)
+
+      closedSessions = 1
+      invalidated.emit(Unit)
+      advanceUntilIdle()
+
+      assertEquals(2, openedSessions.size)
+      verify { openedSessions.first().detachSurface(wait = false) }
+      verify { openedSessions.last().setPaused(false) }
+    }
+
+  @Test
+  fun `a late notification does not drop a session on the next engine`() =
+    runTest(dispatcher) {
+      engineReady.complete(engine)
+      val vm = viewModel()
+      advanceUntilIdle()
+      closedSessions = 1
+      vm.onResume()
+      advanceUntilIdle()
+
+      invalidated.emit(Unit)
+      advanceUntilIdle()
+
+      assertEquals(2, openedSessions.size)
+      verify(exactly = 0) { openedSessions.last().detachSurface(any()) }
+    }
+
+  @Test
+  fun `a session that finishes opening after the player has left stays paused`() =
+    runTest(dispatcher) {
+      val vm = viewModel()
+      vm.onResume()
+      advanceUntilIdle()
+      vm.onPause()
+      engineReady.complete(engine)
+      advanceUntilIdle()
+
+      verify { openedSessions.single().setPaused(true) }
+      verify(exactly = 0) { openedSessions.single().setPaused(false) }
+    }
+
+  @Test
+  fun `returning to a game whose session is still alive makes it the last played`() =
+    runTest(dispatcher) {
+      engineReady.complete(engine)
+      val vm = viewModel()
+      vm.onResume()
+      advanceUntilIdle()
+      vm.onPause()
+      clearMocks(prefs, answers = false)
+
+      vm.onResume()
+      advanceUntilIdle()
+
+      assertEquals(1, openedSessions.size)
+      coVerify(exactly = 1) { prefs.setLastPlayedName("Test") }
+    }
+
+  @Test
+  fun `a resize while the first game is being made does not stop it`() =
+    runTest(dispatcher) {
+      engineReady.complete(engine)
+      val vm = viewModel()
+      advanceUntilIdle()
+      val session = openedSessions.single()
+      val engineFree = CompletableDeferred<Unit>()
+      var made = false
+      coEvery { session.newGame() } coAnswers
+        {
+          engineFree.await()
+          made = true
+        }
+
+      vm.onSizeChanged(100, 100, 1f)
+      advanceUntilIdle()
+      vm.onSizeChanged(200, 100, 1f)
+      advanceUntilIdle()
+      engineFree.complete(Unit)
+      advanceUntilIdle()
+
+      assertTrue(made)
+      coVerify(exactly = 1) { session.newGame() }
+      coVerify(exactly = 1) { session.resize(200, 100, any()) }
     }
 
   @Test
@@ -342,6 +439,7 @@ class GameViewModelTest {
       advanceUntilIdle()
       assertEquals(setOf("Test"), markers)
 
+      closedSessions = 1
       invalidated.emit(Unit)
       advanceUntilIdle()
       assertEquals(emptySet<String>(), markers)
@@ -469,6 +567,7 @@ class GameViewModelTest {
       viewModel()
       advanceUntilIdle()
 
+      closedSessions = 1
       invalidated.emit(Unit)
       advanceUntilIdle()
 
@@ -487,6 +586,7 @@ class GameViewModelTest {
       vm.attachSurface(surface, 0x123456)
       verify(exactly = 1) { openedSessions.single().attachSurface(surface, 0x123456) }
 
+      closedSessions = 1
       invalidated.emit(Unit)
       vm.onResume()
       advanceUntilIdle()
@@ -506,6 +606,7 @@ class GameViewModelTest {
       vm.detachSurface()
       verify(exactly = 1) { openedSessions.single().detachSurface() }
 
+      closedSessions = 1
       invalidated.emit(Unit)
       vm.onResume()
       advanceUntilIdle()
