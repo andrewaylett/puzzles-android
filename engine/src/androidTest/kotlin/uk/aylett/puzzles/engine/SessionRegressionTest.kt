@@ -17,12 +17,14 @@ package uk.aylett.puzzles.engine
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -325,6 +327,22 @@ class SessionRegressionTest {
           assertNull(session.deserialise(save))
           assertEquals(GameStatus.WON, session.frames.value.status)
         }
+      }
+    }
+
+  /** The mid-end's memory is freed by then, and may already be another game's. */
+  @Test
+  fun aCallThatArrivesAfterClosingIsCancelled() =
+    runBlocking {
+      PuzzleEngine.create(context).use { engine ->
+        val session = engine.openGame(0)
+        session.close()
+
+        assertThrows(CancellationException::class.java) {
+          runBlocking { session.newGame() }
+        }
+
+        engine.openGame(0).use { it.newGame() }
       }
     }
 }

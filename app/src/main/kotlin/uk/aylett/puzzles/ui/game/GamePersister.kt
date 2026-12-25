@@ -87,6 +87,11 @@ class GamePersister(
   private val tickets = AtomicLong()
   private val writeLock = Mutex()
   private var lastWritten = 0L
+
+  /** Whether the newest save could not be written, so the session holds moves that the disk lacks. */
+  @Volatile
+  var writeFailed = false
+    private set
   private var lastGame: ByteArray? = null
   private var lastPrefs: ByteArray? = null
 
@@ -180,6 +185,7 @@ class GamePersister(
       if (ticket < lastWritten) return@withLock
       lastWritten = ticket
       if (state.game.contentEquals(lastGame) && state.prefs.contentEquals(lastPrefs)) {
+        writeFailed = false
         Log.d(LOG_TAG, "Save of $name unchanged; not writing")
       } else {
         // Both stores write beside and rename into place, so a kill part way through leaves the
@@ -192,10 +198,12 @@ class GamePersister(
           }
           lastGame = state.game
           lastPrefs = state.prefs
+          writeFailed = false
           Log.d(LOG_TAG, "Saved $name (${state.game.size} bytes)")
         } catch (e: IOException) {
           // Out of space, most likely. The previous save is intact and the player is still playing;
           // not being recorded as written, this one is tried again with the next change.
+          writeFailed = true
           Log.e(LOG_TAG, "Could not write the save of $name", e)
         }
       }

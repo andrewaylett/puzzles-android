@@ -63,6 +63,7 @@ import uk.aylett.puzzles.engine.KeyHint
 import uk.aylett.puzzles.engine.PuzzleEngine
 import uk.aylett.puzzles.engine.PuzzleFrame
 import uk.aylett.puzzles.engine.PuzzleSession
+import java.io.IOException
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -182,7 +183,8 @@ class GameViewModelTest {
     Dispatchers.resetMain()
   }
 
-  private fun viewModel() = GameViewModel(engines, 0, prefs, saves, recovery, customPresets)
+  private fun viewModel() =
+    GameViewModel(engines, 0, prefs, saves, recovery, customPresets, LiveGames())
 
   @Test
   fun `onResume while the first open is still waiting for the engine opens only one session`() =
@@ -890,5 +892,71 @@ class GameViewModelTest {
       advanceUntilIdle()
 
       assertEquals(emptyList<BoardLine>(), vm.state.value.boardLines)
+    }
+
+  @Test
+  fun `a puzzle moved on from is saved and closed, and reopened on return`() =
+    runTest(dispatcher) {
+      engineReady.complete(engine)
+      val vm = viewModel()
+      vm.onResume()
+      advanceUntilIdle()
+      vm.onPause()
+      vm.release()
+      advanceUntilIdle()
+
+      coVerifyOrder {
+        saves.save("Test", any())
+        openedSessions.single().close()
+      }
+
+      vm.onResume()
+      advanceUntilIdle()
+      assertEquals(2, openedSessions.size)
+      verify { openedSessions.last().setPaused(false) }
+    }
+
+  @Test
+  fun `a puzzle the player has come back to is not closed`() =
+    runTest(dispatcher) {
+      engineReady.complete(engine)
+      val vm = viewModel()
+      vm.onResume()
+      advanceUntilIdle()
+      vm.onPause()
+      vm.release()
+      vm.onResume()
+      advanceUntilIdle()
+
+      verify(exactly = 0) { openedSessions.single().close() }
+    }
+
+  @Test
+  fun `a puzzle that cannot be saved is not closed`() =
+    runTest(dispatcher) {
+      engineReady.complete(engine)
+      coEvery { saves.save(any(), any()) } throws IOException("No space left")
+      val vm = viewModel()
+      vm.onResume()
+      advanceUntilIdle()
+      vm.onPause()
+      vm.release()
+      advanceUntilIdle()
+
+      verify(exactly = 0) { openedSessions.single().close() }
+    }
+
+  @Test
+  fun `a puzzle left while it is still opening is closed once it has opened`() =
+    runTest(dispatcher) {
+      val vm = viewModel()
+      vm.onResume()
+      advanceUntilIdle()
+      vm.onPause()
+      vm.release()
+      engineReady.complete(engine)
+      advanceUntilIdle()
+
+      verify { openedSessions.single().close() }
     }
 }
