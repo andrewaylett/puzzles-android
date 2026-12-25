@@ -37,6 +37,9 @@
   <string name="import_failed">Could not read a saved game from that file.</string>
   <string name="status_won">You won!</string>
   <string name="status_lost">You lost.</string>
+  <string name="board">Board</string>
+  <string name="board_without_words">Board. This puzzle cannot be described in words.</string>
+  <string name="board_line">Line %1$d: %2$s</string>
   <string name="dialog_cancel">Cancel</string>
   <string name="dialog_ok">OK</string>
   <string name="dialog_apply">Apply</string>

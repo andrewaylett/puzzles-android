@@ -858,4 +858,37 @@ class GameViewModelTest {
 
       coVerify(exactly = 0) { customPresets.use(any(), any()) }
     }
+
+  @Test
+  fun `the board is put into words only while someone is listening`() =
+    runTest(dispatcher) {
+      engineReady.complete(engine)
+      val vm = viewModel()
+      advanceUntilIdle()
+      val session = openedSessions.single()
+      coVerify(exactly = 0) { session.textFormat() }
+
+      coEvery { session.textFormat() } returns "12\n34\n"
+      vm.setDescribing(true)
+      advanceUntilIdle()
+      assertEquals(listOf(BoardLine(1, "1, 2"), BoardLine(2, "3, 4")), vm.state.value.boardLines)
+
+      vm.setDescribing(false)
+      advanceUntilIdle()
+      assertNull(vm.state.value.boardLines)
+    }
+
+  @Test
+  fun `a puzzle with no text form is told apart from nobody listening`() =
+    runTest(dispatcher) {
+      engineReady.complete(engine)
+      val vm = viewModel()
+      advanceUntilIdle()
+      coEvery { openedSessions.single().textFormat() } returns null
+
+      vm.setDescribing(true)
+      advanceUntilIdle()
+
+      assertEquals(emptyList<BoardLine>(), vm.state.value.boardLines)
+    }
 }

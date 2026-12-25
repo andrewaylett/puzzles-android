@@ -218,6 +218,15 @@ and new game go through `PuzzleSession` rather than as Ctrl codes, as ours do mo
 games*). The mid-end's own single-key shortcuts (`n`, `u`, `r`, on by default and a preference) act
 behind `PuzzleSession`'s back, which is why `key` checks whether the game changed.
 
+### Screen readers
+
+A surface has nothing in it for TalkBack to find, so while touch exploration is on, `describeBoard`
+puts the mid-end's text form (what upstream's Copy gives) into words, laid over the board a line at a
+time. It is deliberately ignorant of individual puzzles: teaching it what each one's marks mean would
+be reimplementing forty games' worth of rules beside the C. Black Box, Cube, Guess, Keen, Map, Net,
+Netslide and Untangle have no text form, and nor do some types of others, so there the board only
+says that it cannot be described. The text does not include the cursor.
+
 ## Traps the mid-end sets for a new front end
 
 Every one of these cost real debugging time; they are recorded so they only cost it once.

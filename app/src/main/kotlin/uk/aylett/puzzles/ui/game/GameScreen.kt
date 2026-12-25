@@ -150,6 +150,9 @@ fun GameScreen(
   val scheme = remember(darkTheme, gameId) { ColourScheme.forSeed(darkTheme, gameId) }
   LaunchedEffect(scheme) { viewModel.setColourScheme(scheme) }
 
+  val touchExploration = rememberTouchExploration()
+  LaunchedEffect(touchExploration) { viewModel.setDescribing(touchExploration) }
+
   LaunchedEffect(uiState.toastMessage) {
     val message = uiState.toastMessage
     if (message != null) {
@@ -336,6 +339,7 @@ fun GameScreen(
               },
               modifier = Modifier.fillMaxSize(),
               swapPressGesture = uiState.swapPressGesture,
+              lines = uiState.boardLines,
             )
           }
 
