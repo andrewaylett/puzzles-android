@@ -152,6 +152,11 @@ fun GameListScreen(
         ) {
           items(uiState.visibleGames, key = GameInfo::index) { game ->
             val icon = iconFor(game.name)
+            val favourite = game.name in uiState.favourites
+            val favouriteAction =
+              stringResource(
+                if (favourite) R.string.action_remove_favourite else R.string.action_add_favourite,
+              )
             ListItem(
               leadingContent = {
                 if (icon != null) {
@@ -165,7 +170,7 @@ fun GameListScreen(
                 }
               },
               trailingContent = {
-                if (game.name in uiState.favourites) {
+                if (favourite) {
                   Icon(
                     Icons.Filled.Star,
                     contentDescription = stringResource(R.string.favourite),
@@ -178,6 +183,7 @@ fun GameListScreen(
                   .fillMaxWidth()
                   .combinedClickable(
                     onClick = { onGameSelected(game.index) },
+                    onLongClickLabel = favouriteAction,
                     onLongClick = {
                       haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                       viewModel.onToggleFavourite(game)
