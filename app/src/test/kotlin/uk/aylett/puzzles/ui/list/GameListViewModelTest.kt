@@ -101,6 +101,31 @@ class GameListViewModelTest {
     }
 
   @Test
+  fun loadingUntilTheFavouritesAreKnownEvenIfTheEngineIsReady() =
+    runTest(dispatcher) {
+      val slowFavourites = MutableSharedFlow<Set<String>>()
+      every { prefs.favourites } returns slowFavourites
+      engineReady.complete(
+        mockk {
+          every { this@mockk.games } returns
+            this@GameListViewModelTest.games
+        },
+      )
+      val vm = GameListViewModel(engines, prefs)
+      advanceUntilIdle()
+      assertTrue(vm.uiState.value.loading)
+
+      slowFavourites.emit(setOf("Solo"))
+      advanceUntilIdle()
+      assertFalse(vm.uiState.value.loading)
+      assertEquals(
+        listOf("Solo", "Net", "Netslide"),
+        vm.uiState.value.visibleGames
+          .map { it.name },
+      )
+    }
+
+  @Test
   fun filterSurvivesLoadingAndNarrowsTheList() =
     runTest(dispatcher) {
       val vm = GameListViewModel(engines, prefs)
@@ -142,6 +167,12 @@ class GameListViewModelTest {
   fun longPressStarsAnUnstarredGameAndUnstarsAStarredOne() =
     runTest(dispatcher) {
       val vm = GameListViewModel(engines, prefs)
+      engineReady.complete(
+        mockk {
+          every { this@mockk.games } returns
+            this@GameListViewModelTest.games
+        },
+      )
       advanceUntilIdle()
       vm.onToggleFavourite(games[0])
       advanceUntilIdle()
