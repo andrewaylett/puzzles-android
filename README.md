@@ -46,6 +46,8 @@ checks and tests.
 | `./gradlew :app:testDebugUnitTest` | JVM unit tests for the app (JUnit 5, MockK, `kotlinx-coroutines-test`) in `app/src/test` |
 | `./gradlew :engine:connectedDebugAndroidTest` | Tests that need the real engine under ART, in `engine/src/androidTest`; needs a device or emulator |
 
+CI runs both, the second on an emulator, and a pull request cannot merge unless both pass.
+
 ## Releases
 
 `.github/workflows/release.yml` runs on every push to `main`. If anything that goes into the app has
