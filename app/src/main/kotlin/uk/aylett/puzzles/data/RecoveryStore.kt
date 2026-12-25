@@ -17,10 +17,13 @@ package uk.aylett.puzzles.data
 
 import android.content.Context
 import android.os.Process
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+
+private const val LOG_TAG = "RecoveryStore"
 
 /**
  * What the player is told, and can send on, after something went wrong with a game.
@@ -87,7 +90,15 @@ class RecoveryStore(
   private fun sanitise(name: String) = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
 
   suspend fun markRestoring(gameName: String) {
-    withContext(Dispatchers.IO) { marker(gameName).writeText(gameName) }
+    withContext(Dispatchers.IO) {
+      try {
+        marker(gameName).writeText(gameName)
+      } catch (e: IOException) {
+        // Out of space, most likely. The marker is a precaution, and refusing to open the game for
+        // want of it would be the failure it guards against.
+        Log.w(LOG_TAG, "Could not mark $gameName as being restored", e)
+      }
+    }
   }
 
   suspend fun clearRestoring(gameName: String) {

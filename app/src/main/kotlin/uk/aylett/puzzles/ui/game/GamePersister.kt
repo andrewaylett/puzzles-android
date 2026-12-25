@@ -34,6 +34,7 @@ import uk.aylett.puzzles.data.AppPreferences
 import uk.aylett.puzzles.data.SavedGameStore
 import uk.aylett.puzzles.engine.EngineFailure
 import uk.aylett.puzzles.engine.PuzzleSession
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
@@ -184,13 +185,19 @@ class GamePersister(
         // Both stores write beside and rename into place, so a kill part way through leaves the
         // previous save. The lock is process-wide for the file's sake: a screen's persister can
         // outlive it, and two for the same puzzle must not share its temporary file.
-        fileLock.withLock {
-          saves.save(name, state.game)
-          prefs.savePrefs(name, state.prefs)
+        try {
+          fileLock.withLock {
+            saves.save(name, state.game)
+            prefs.savePrefs(name, state.prefs)
+          }
+          lastGame = state.game
+          lastPrefs = state.prefs
+          Log.d(LOG_TAG, "Saved $name (${state.game.size} bytes)")
+        } catch (e: IOException) {
+          // Out of space, most likely. The previous save is intact and the player is still playing;
+          // not being recorded as written, this one is tried again with the next change.
+          Log.e(LOG_TAG, "Could not write the save of $name", e)
         }
-        lastGame = state.game
-        lastPrefs = state.prefs
-        Log.d(LOG_TAG, "Saved $name (${state.game.size} bytes)")
       }
     }
     onSerialised()
